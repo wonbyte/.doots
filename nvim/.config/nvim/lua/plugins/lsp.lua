@@ -36,6 +36,17 @@ local json_schemas
 -- can resolve TypeScript from that file (see tsgo below).
 local tsgo_start_buf = {}
 
+-- True from the moment Neovim starts to exit. ExitPre comes before every
+-- VimLeavePre handler, so the flag is set before any server is stopped.
+-- Used by tsgo below.
+local nvim_exiting = false
+vim.api.nvim_create_autocmd({ "ExitPre", "VimLeavePre" }, {
+  group = vim.api.nvim_create_augroup("LspExitFlag", { clear = true }),
+  callback = function()
+    nvim_exiting = true
+  end,
+})
+
 local servers = {
   -- Go
   gopls = {
@@ -245,7 +256,24 @@ local servers = {
         error(msg)
       end
 
-      return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, dispatchers)
+      -- TypeScript 7.0.2 (and 7.1.0-beta) always quits with exit code 1
+      -- when it is told to stop, also after a correct "shutdown" + "exit".
+      -- Neovim reports a non-zero code as "Client tsgo quit with exit
+      -- code 1". On a plain :q Neovim is gone before that shows, but on
+      -- :wq conform waits for the formatter, so the message flashes on
+      -- the screen. While Neovim exits, treat that code as a normal stop.
+      -- A crash during work still reports as before.
+      local on_exit = dispatchers.on_exit
+      local quiet = vim.tbl_extend("force", dispatchers, {
+        on_exit = function(code, signal)
+          if nvim_exiting and code == 1 then
+            code = 0
+          end
+          on_exit(code, signal)
+        end,
+      })
+
+      return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, quiet)
     end,
 
     filetypes = {
