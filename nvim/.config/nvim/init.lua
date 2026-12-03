@@ -77,10 +77,10 @@ vim.api.nvim_create_autocmd("PackChanged", {
 -- Update plugins with :lua vim.pack.update() (then :write to confirm)
 -- ============================================================================
 vim.pack.add({
-  -- Colorscheme. gruvbox-material has no setup() function -- it is
-  -- configured with vim.g.gruvbox_material_* options BEFORE :colorscheme, and
+  -- Colorscheme. Melange has no setup() function -- it is configured (if at
+  -- all) via vim.g.melange_enable_font_variants BEFORE :colorscheme, and
   -- customized via a ColorScheme autocmd (see plugins/colorscheme.lua).
-  "https://github.com/sainnhe/gruvbox-material",
+  "https://github.com/savq/melange-nvim",
 
   -- Statusline
   "https://github.com/nvim-lualine/lualine.nvim",

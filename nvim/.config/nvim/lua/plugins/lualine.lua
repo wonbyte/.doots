@@ -10,15 +10,14 @@ end
 -- Arrow blocks, the same look as the tmux status bar. lualine can only
 -- draw an arrow between two sections, so the blocks inside a section are
 -- made here: each one is wrapped in its own highlights and arrow glyphs.
--- The colors come from the gruvbox-material palette, so they follow the
--- theme and its options.
+-- The colors come from the melange palette, so they follow the theme.
 --
 --   left side:   a notch, the text, a point, with a thin gap in the bar
 --                color between two blocks (like the tmux window list)
 --   right side:  one connected chain with no gaps (like the right end of
 --                the tmux bar). Each item is one shade lighter than the
 --                one before it, so the solid arrow between two items
---                shows, and the chain blends into the lighter end block
+--                shows, and the chain blends into the brown end block
 local RIGHT_ARROW = "\u{E0B0}"
 local LEFT_ARROW = "\u{E0B2}"
 
@@ -35,53 +34,35 @@ local function mix(a, b, t)
   return ("#%02X%02X%02X"):format(channel(2), channel(4), channel(6))
 end
 
--- The theme's colors, by the role they have here. The palette comes from
--- the plugin's own function (the same call its lualine theme makes), so
--- the background and foreground options are respected. Each palette entry
--- is a pair { gui color, cterm color }.
-local function block_colors()
-  local config = vim.fn["gruvbox_material#get_configuration"]()
-  local palette = vim.fn["gruvbox_material#get_palette"](
-    config.background,
-    config.foreground,
-    config.colors_override
-  )
-  return {
-    bar = palette.bg_statusline1[1], -- the status line itself (section c)
-    block = palette.bg_statusline3[1], -- a block (the theme's section b)
-    text = palette.fg1[1], -- text on a block
-    dark = palette.bg0[1], -- the editor background
-    last = palette.grey0[1], -- the end block of the chain
-  }
-end
-
 local function set_block_hl()
-  local c = block_colors()
+  local gray = require("melange/palettes/" .. vim.o.background).a
   local hl = vim.api.nvim_set_hl
-  hl(0, "LualineBlock", { fg = c.text, bg = c.block })
-  hl(0, "LualineBlockBold", { fg = c.text, bg = c.block, bold = true })
+  hl(0, "LualineBlock", { fg = gray.com, bg = gray.sel })
+  hl(0, "LualineBlockBold", { fg = gray.com, bg = gray.sel, bold = true })
   -- The point: block color on the bar. The notch: bar color on the block.
-  hl(0, "LualineBlockPoint", { fg = c.block, bg = c.bar })
-  hl(0, "LualineBlockNotch", { fg = c.bar, bg = c.block })
+  hl(0, "LualineBlockPoint", { fg = gray.sel, bg = gray.float })
+  hl(0, "LualineBlockNotch", { fg = gray.float, bg = gray.sel })
 
-  -- Right side. Item i has shade i, in even steps from the editor
-  -- background (i = 1, a little darker than the bar) to the end block's
-  -- color. The steps are large on purpose, so each arrow shows clearly.
+  -- Right side. Item i has shade i, in even steps from the background
+  -- color (i = 1, a little darker than the bar) to the end block's brown.
+  -- The steps are large on purpose, so each arrow shows clearly. The text
+  -- gets lighter with the shade, so it stays easy to read on all of them.
   --   LualineChain<i>       the text of item i
   --   LualineChainArrow<i>  the arrow in front of item i: its shade on the
   --                         shade before it (on the bar for i = 1)
   --   LualineChainEnd<i>    the arrow into the end block when item i is
   --                         the last one (i = 0: no items at all)
-  local before = c.bar
-  hl(0, "LualineChainEnd0", { fg = c.last, bg = before })
+  local before = gray.float
+  hl(0, "LualineChainEnd0", { fg = gray.ui, bg = before })
   for i = 1, CHAIN_MAX do
-    local shade = mix(c.dark, c.last, (i - 1) / CHAIN_MAX)
-    hl(0, "LualineChain" .. i, { fg = c.text, bg = shade })
+    local shade = mix(gray.bg, gray.ui, (i - 1) / CHAIN_MAX)
+    local text = mix(gray.com, gray.fg, (i - 1) / (CHAIN_MAX - 1))
+    hl(0, "LualineChain" .. i, { fg = text, bg = shade })
     hl(0, "LualineChainArrow" .. i, { fg = shade, bg = before })
-    hl(0, "LualineChainEnd" .. i, { fg = c.last, bg = shade })
+    hl(0, "LualineChainEnd" .. i, { fg = gray.ui, bg = shade })
     before = shade
   end
-  hl(0, "LualineBlockEnd", { fg = c.dark, bg = c.last, bold = true })
+  hl(0, "LualineBlockEnd", { fg = gray.bg, bg = gray.ui, bold = true })
 end
 set_block_hl()
 -- :colorscheme clears custom groups, so set them again.
@@ -146,7 +127,7 @@ local function chain_item(text)
     .. " "
 end
 
--- The last item: a solid arrow into the end block.
+-- The last item: a solid arrow into the brown block.
 local function chain_end(text)
   return "%#LualineChainEnd"
     .. chain_len
@@ -159,7 +140,7 @@ end
 
 require("lualine").setup({
   options = {
-    theme = "gruvbox-material",
+    theme = "melange",
     icons_enabled = false,
     component_separators = { left = "", right = "" },
     -- Powerline arrows between sections, the same two glyphs that the
