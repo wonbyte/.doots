@@ -23,6 +23,7 @@ local ensure_installed = {
   "gopls", -- gopls
   "json-lsp", -- jsonls (vscode-json-language-server)
   "lua-language-server", -- lua_ls
+  "ols", -- ols (Odin; the package also has odinfmt)
   "rust-analyzer", -- rust_analyzer
 
   -- Formatters (see conform.lua)

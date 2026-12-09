@@ -32,6 +32,10 @@ vim.lsp.config("*", {
 -- nil = not built yet; false = plugin missing.
 local json_schemas
 
+-- ols: the folder of the Odin compiler, which holds the standard library
+-- (base, core, vendor). nil = not looked up yet; false = not found.
+local odin_root
+
 -- tsgo: root dir -> the buffer that started it. root_dir records it so cmd
 -- can resolve TypeScript from that file (see tsgo below).
 local tsgo_start_buf = {}
@@ -109,6 +113,52 @@ local servers = {
         },
       },
     },
+  },
+  -- Odin (Mason package "ols"). Needs the Odin compiler ("odin") on PATH:
+  -- the server reads the standard library from the compiler's folder.
+  -- Formatting: no formatter is set in conform for Odin, so
+  -- lsp_format = "fallback" hands it to the server (which runs odinfmt).
+  ols = {
+    cmd = { "ols" },
+    filetypes = { "odin" },
+    -- The same rules as nvim-lspconfig's ols config, with native calls.
+    root_dir = function(bufnr, on_dir)
+      local fname = vim.api.nvim_buf_get_name(bufnr)
+
+      -- Find the compiler's folder one time: $ODIN_ROOT, or `odin root`.
+      if odin_root == nil then
+        odin_root = false
+        local dir = vim.env.ODIN_ROOT
+        if (not dir or dir == "") and vim.fn.executable("odin") == 1 then
+          local res = vim.system({ "odin", "root" }, { text = true }):wait()
+          dir = res.code == 0 and vim.trim(res.stdout or "") or nil
+        end
+        if dir and dir ~= "" then
+          odin_root = vim.fs.normalize(dir)
+        end
+      end
+
+      -- A file of the standard library (opened with gd, for example) goes
+      -- to the server that is already running for your project. Without
+      -- this, a second server would start for the library folder.
+      if odin_root then
+        for _, lib in ipairs({ "base", "core", "vendor" }) do
+          if vim.fs.relpath(vim.fs.joinpath(odin_root, lib), fname) then
+            local clients = vim.lsp.get_clients({ name = "ols" })
+            if #clients > 0 then
+              on_dir(clients[#clients].root_dir)
+              return
+            end
+          end
+        end
+      end
+
+      -- A project: the folder with ols.json or .git, else the file's own
+      -- folder (an Odin package is one folder).
+      on_dir(
+        vim.fs.root(bufnr, { "ols.json", ".git" }) or vim.fs.dirname(fname)
+      )
+    end,
   },
   rust_analyzer = {
     cmd = { "rust-analyzer" },

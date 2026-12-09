@@ -75,6 +75,18 @@ autocmd("FileType", {
   end,
 })
 
+-- Odin code is indented with tabs (odinfmt, which the language server uses
+-- to format, writes tabs). Neovim's own Odin filetype plugin does not set
+-- this, unlike its Go one.
+autocmd("FileType", {
+  group = augroup("OdinIndent", { clear = true }),
+  pattern = "odin",
+  desc = "Tabs for Odin",
+  callback = function()
+    vim.opt_local.expandtab = false
+  end,
+})
+
 -- Spell-check comments and strings in code. With Treesitter highlighting
 -- active, Neovim only checks @spell captures, so identifiers and keywords
 -- are never flagged.
@@ -85,6 +97,7 @@ autocmd("FileType", {
     "javascript",
     "javascriptreact",
     "lua",
+    "odin",
     "rust",
     "typescript",
     "typescriptreact",

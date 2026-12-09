@@ -65,6 +65,7 @@ local ensure_installed = {
   -- Inline markdown (code spans, links, emphasis). Without it the markdown
   -- parser only highlights block-level structure.
   "markdown_inline",
+  "odin",
   "proto",
   -- Used by :InspectTree / :EditQuery and the queries in after/queries/.
   "query",
