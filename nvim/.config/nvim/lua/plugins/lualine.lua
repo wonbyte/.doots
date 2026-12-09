@@ -8,86 +8,177 @@ local function lsp_status()
 end
 
 -- Arrow blocks, the same look as the tmux status bar. lualine can only
--- draw an arrow between two sections, so the blocks inside a section are
--- made here: each one is wrapped in its own highlights and arrow glyphs.
+-- draw an arrow between two sections, so every arrow is made here: each
+-- block is wrapped in its own highlights and arrow glyphs, and lualine's
+-- own section separators are off. (lualine also clears each highlight
+-- group that one of its separators has used when the colorscheme changes,
+-- which would wipe the colors of these blocks.)
 -- The colors come from the melange palette, so they follow the theme.
 --
---   left side:   a notch, the text, a point      (like a tmux window)
---   right side:  a point, the text, a notch      (the mirror image)
+-- Both sides are one connected chain with no gaps. Each item is one shade
+-- darker than its neighbor on the outside, so the solid arrow between two
+-- items shows, and the chain fades from the outer block toward the bar:
 --
--- The notch of one block and the point of the next one leave a thin gap
--- in the bar color, which is what separates the blocks. The outermost
--- block on each side has a flat outer edge: the mode block on the left
--- (drawn by lualine) and the location block on the right.
+--   left:   mode > file > branch >                (points right)
+--   right:  < encoding < format < type < progress < location
 local RIGHT_ARROW = "\u{E0B0}"
 local LEFT_ARROW = "\u{E0B2}"
+
+-- The chain on the right has at most this many items before the end block.
+local CHAIN_MAX = 4
+-- The chain on the left has at most this many items after the mode block.
+local LEFT_MAX = 2
+
+-- Mixes two "#RRGGBB" colors: t = 0 gives a, t = 1 gives b.
+local function mix(a, b, t)
+  local function channel(i)
+    local x = tonumber(a:sub(i, i + 1), 16)
+    local y = tonumber(b:sub(i, i + 1), 16)
+    return math.floor(x + (y - x) * t + 0.5)
+  end
+  return ("#%02X%02X%02X"):format(channel(2), channel(4), channel(6))
+end
+
+-- The arrow that comes out of the mode block has the color of that block,
+-- which changes with the mode. set_lead_hl() keeps its highlight group up
+-- to date. lead_bg is the shade of the block it points into; lead_fg is
+-- the mode color that was set last (nil = set it again).
+local lead_bg, lead_fg
 
 local function set_block_hl()
   local gray = require("melange/palettes/" .. vim.o.background).a
   local hl = vim.api.nvim_set_hl
-  hl(0, "LualineBlock", { fg = gray.com, bg = gray.sel })
-  hl(0, "LualineBlockBold", { fg = gray.com, bg = gray.sel, bold = true })
-  -- The point: block color on the bar. The notch: bar color on the block.
-  hl(0, "LualineBlockPoint", { fg = gray.sel, bg = gray.float })
-  hl(0, "LualineBlockNotch", { fg = gray.float, bg = gray.sel })
-  -- The location block at the right end, and the point in front of it.
+
+  -- The shades. shade(1) is the background color (a little darker than
+  -- the bar) and shade(CHAIN_MAX + 1) is the brown of the end block, with
+  -- even steps between them. The steps are large on purpose, so each arrow
+  -- shows clearly. The text gets lighter with the shade, so it stays easy
+  -- to read on all of them.
+  local function shade(i)
+    return mix(gray.bg, gray.ui, (i - 1) / CHAIN_MAX)
+  end
+  local function text(i)
+    return mix(gray.com, gray.fg, (i - 1) / (CHAIN_MAX - 1))
+  end
+
+  -- Left side. Item k is the k-th block after the mode block. It uses the
+  -- same shades as the right side, counted from the outside: item 1 has
+  -- the lightest one.
+  --   LualineLeft<k>       the text of item k
+  --   LualineLeftArrow<k>  the arrow in front of item k (k >= 2): the
+  --                        shade of item k - 1 on the shade of item k.
+  --                        The arrow in front of item 1 is LualineLeftLead
+  --                        (see set_lead_hl below).
+  --   LualineLeftClose<k>  the arrow after the last item, when that is
+  --                        item k: its shade on the bar
+  for k = 1, LEFT_MAX do
+    local i = CHAIN_MAX + 1 - k
+    hl(0, "LualineLeft" .. k, { fg = text(i), bg = shade(i), bold = k == 1 })
+    hl(0, "LualineLeftArrow" .. k, { fg = shade(i + 1), bg = shade(i) })
+    hl(0, "LualineLeftClose" .. k, { fg = shade(i), bg = gray.float })
+  end
+  lead_bg, lead_fg = shade(CHAIN_MAX), nil
+
+  -- Right side. Item i is the i-th block from the left, so item 1 has the
+  -- darkest shade.
+  --   LualineChain<i>       the text of item i
+  --   LualineChainArrow<i>  the arrow in front of item i: its shade on the
+  --                         shade before it (on the bar for i = 1)
+  --   LualineChainEnd<i>    the arrow into the end block when item i is
+  --                         the last one (i = 0: no items at all)
+  local before = gray.float
+  hl(0, "LualineChainEnd0", { fg = gray.ui, bg = before })
+  for i = 1, CHAIN_MAX do
+    hl(0, "LualineChain" .. i, { fg = text(i), bg = shade(i) })
+    hl(0, "LualineChainArrow" .. i, { fg = shade(i), bg = before })
+    hl(0, "LualineChainEnd" .. i, { fg = gray.ui, bg = shade(i) })
+    before = shade(i)
+  end
   hl(0, "LualineBlockEnd", { fg = gray.bg, bg = gray.ui, bold = true })
-  hl(0, "LualineBlockEndPoint", { fg = gray.ui, bg = gray.float })
 end
 set_block_hl()
--- :colorscheme clears custom groups, so set them again.
-vim.api.nvim_create_autocmd("ColorScheme", {
-  group = vim.api.nvim_create_augroup("LualineBlocks", { clear = true }),
-  callback = set_block_hl,
-})
 
--- lualine colors the arrow of a neighbor section from the nearest
--- highlight in this text, and that arrow must end on the bar color. So
--- each block starts and ends with lualine_c_normal (the bar). The "%(%)"
--- (an empty statusline group, zero width) keeps it apart from the next
--- group; lualine reads the LAST group when several stand directly together.
+-- The bar color, to switch back to after a block.
 local BAR = "%#lualine_c_normal#"
 
--- Used as a component's `fmt`: gets the component's text, returns the
--- block. An empty text gives no block.
-local function left_block(body_hl)
-  return function(text)
-    if text == "" then
-      return ""
-    end
-    return BAR
-      .. "%(%)%#LualineBlockNotch#"
-      .. RIGHT_ARROW
-      .. "%#"
-      .. body_hl
-      .. "# "
-      .. text
-      .. " %#LualineBlockPoint#"
-      .. RIGHT_ARROW
-      .. BAR
+-- Gives LualineLeftLead the color of the current mode block. lualine names
+-- that block's group lualine_a_<mode> (for example lualine_a_insert).
+local function set_lead_hl()
+  local mode_hl = "lualine_a" .. require("lualine.highlight").get_mode_suffix()
+  local fg = vim.api.nvim_get_hl(0, { name = mode_hl, link = false }).bg
+  if fg and fg ~= lead_fg then
+    vim.api.nvim_set_hl(0, "LualineLeftLead", { fg = fg, bg = lead_bg })
+    lead_fg = fg
   end
 end
 
--- The mirror image, for the right side.
-local function right_block(text)
+-- Some items can be empty (no git branch, or no encoding in a new
+-- buffer), so the position in each chain is counted for each redraw: a
+-- start function runs before the items and sets the count to zero again.
+
+-- Left side. Used as a component's `fmt`: gets the component's text and
+-- returns the block. An empty text gives no block.
+local left_len = 0
+
+local function left_start()
+  left_len = 0
+  set_lead_hl()
+  return ""
+end
+
+local function left_item(text)
   if text == "" then
     return ""
   end
-  return BAR
-    .. "%(%)%#LualineBlockPoint#"
-    .. LEFT_ARROW
-    .. "%#LualineBlock# "
+  left_len = math.min(left_len + 1, LEFT_MAX)
+  local lead = left_len == 1 and "%#LualineLeftLead#"
+    or ("%#LualineLeftArrow" .. left_len .. "#")
+  return lead
+    .. RIGHT_ARROW
+    .. "%#LualineLeft"
+    .. left_len
+    .. "# "
     .. text
-    .. " %#LualineBlockNotch#"
-    .. LEFT_ARROW
-    .. BAR
+    .. " "
 end
 
--- The last block on the right: a point, then flat to the edge of the
--- window (the mirror image of the mode block on the left).
-local function right_end_block(text)
-  return BAR
-    .. "%(%)%#LualineBlockEndPoint#"
+-- The arrow after the last item, into the bar.
+local function left_close()
+  if left_len == 0 then
+    return ""
+  end
+  return "%#LualineLeftClose" .. left_len .. "#" .. RIGHT_ARROW .. BAR
+end
+
+-- Right side.
+local chain_len = 0
+
+local function chain_start()
+  chain_len = 0
+  return ""
+end
+
+local function chain_item(text)
+  if text == "" then
+    return ""
+  end
+  chain_len = math.min(chain_len + 1, CHAIN_MAX)
+  return "%#LualineChainArrow"
+    .. chain_len
+    .. "#"
+    .. LEFT_ARROW
+    .. "%#LualineChain"
+    .. chain_len
+    .. "# "
+    .. text
+    .. " "
+end
+
+-- The last item: a solid arrow into the brown block.
+local function chain_end(text)
+  return "%#LualineChainEnd"
+    .. chain_len
+    .. "#"
     .. LEFT_ARROW
     .. "%#LualineBlockEnd# "
     .. text
@@ -99,35 +190,39 @@ require("lualine").setup({
     theme = "melange",
     icons_enabled = false,
     component_separators = { left = "", right = "" },
-    -- Powerline arrows between sections, the same two glyphs that the
-    -- tmux status bar uses (U+E0B0 and U+E0B2). They need a Nerd Font or a
-    -- Powerline font in the terminal.
-    section_separators = { left = RIGHT_ARROW, right = LEFT_ARROW },
+    -- No separators from lualine: the blocks below draw every arrow
+    -- themselves (see the top of this file). The arrows are the same two
+    -- glyphs that the tmux status bar uses (U+E0B0 and U+E0B2). They need
+    -- a Nerd Font or a Powerline font in the terminal.
+    section_separators = { left = "", right = "" },
   },
   sections = {
     lualine_a = { { "mode" } },
     -- padding = 0: the blocks bring their own spaces, and they must touch
-    -- for the gap between them to look right. They are in section b, not
-    -- c, because a narrow window cuts section c first.
+    -- so that the arrows connect. They are in section b, not c, because a
+    -- narrow window cuts section c first.
     lualine_b = {
-      { "filename", fmt = left_block("LualineBlockBold"), padding = 0 },
-      { "branch", fmt = left_block("LualineBlock"), padding = 0 },
+      { left_start, padding = 0 },
+      { "filename", fmt = left_item, padding = 0 },
+      { "branch", fmt = left_item, padding = 0 },
+      { left_close, padding = 0 },
     },
     -- Empty on purpose: lualine's default here is "filename", which would
     -- show the name a second time.
     lualine_c = {},
     -- Setting lualine_x replaces its defaults, so encoding, fileformat and
     -- filetype are listed explicitly to keep them. Progress and location
-    -- are here too (not in y and z), so that every block on this side is
-    -- drawn by the functions above with no lualine separator in between.
+    -- are here too (not in y and z), so that the whole chain is drawn by
+    -- the functions above with no lualine separator in between.
     lualine_x = {
       "diagnostics",
       lsp_status,
-      { "encoding", fmt = right_block, padding = 0 },
-      { "fileformat", fmt = right_block, padding = 0 },
-      { "filetype", fmt = right_block, padding = 0 },
-      { "progress", fmt = right_block, padding = 0 },
-      { "location", fmt = right_end_block, padding = 0 },
+      { chain_start, padding = 0 },
+      { "encoding", fmt = chain_item, padding = 0 },
+      { "fileformat", fmt = chain_item, padding = 0 },
+      { "filetype", fmt = chain_item, padding = 0 },
+      { "progress", fmt = chain_item, padding = 0 },
+      { "location", fmt = chain_end, padding = 0 },
     },
     -- Empty on purpose: the defaults are "progress" and "location".
     lualine_y = {},
@@ -141,6 +236,13 @@ require("lualine").setup({
     lualine_z = { "location" },
   },
   extensions = { "quickfix" },
+})
+
+-- :colorscheme (and a 'background' change) clears custom groups, so set
+-- them again.
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("LualineBlocks", { clear = true }),
+  callback = set_block_hl,
 })
 
 -- lualine only redraws on its own timer and on cursor/mode events, so
