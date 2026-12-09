@@ -73,6 +73,13 @@ local servers = {
     cmd = { "vscode-json-language-server", "--stdio" },
     filetypes = { "json", "jsonc" },
     root_markers = { ".git" },
+    -- The server only offers formatting when it is asked for at start.
+    -- It is the fallback for projects with no Prettier (a Go or Odin
+    -- project, for example): conform uses Prettier when the project has
+    -- it, and the server's formatter when it does not. The two do not
+    -- format the same way: the server puts each value of an object or
+    -- array on its own line, and Prettier keeps short ones on one line.
+    init_options = { provideFormatter = true },
     settings = {
       json = {
         validate = { enable = true },
@@ -397,12 +404,14 @@ local function on_lsp_attach(args)
   local client = vim.lsp.get_client_by_id(args.data.client_id)
 
   if client then
-    -- Disable built-in formatting for servers where Prettier (via conform)
-    -- should always win. conform's lsp_format = "fallback" already prefers
-    -- Prettier, but this guarantees the LSP's own formatter never fires,
-    -- even if Prettier is missing, so files are never reformatted with
-    -- different rules.
-    if client.name == "tsgo" or client.name == "jsonls" then
+    -- Disable tsgo's built-in formatting: for TypeScript and JavaScript,
+    -- Prettier (via conform) should always win. conform's
+    -- lsp_format = "fallback" already prefers Prettier, but this guarantees
+    -- the server's own formatter never fires, even if Prettier is missing,
+    -- so code is never reformatted with different rules.
+    -- jsonls is NOT in this list: JSON files are also in projects that
+    -- have no Prettier, and there the server's formatter is the fallback.
+    if client.name == "tsgo" then
       client.server_capabilities.documentFormattingProvider = false
       client.server_capabilities.documentRangeFormattingProvider = false
     end
