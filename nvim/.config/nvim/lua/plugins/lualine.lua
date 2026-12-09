@@ -270,8 +270,7 @@ require("lualine").setup({
   extensions = { "quickfix" },
 })
 
--- :colorscheme clears custom groups, so set
--- them again.
+-- :colorscheme clears custom groups, so set them again.
 vim.api.nvim_create_autocmd("ColorScheme", {
   group = vim.api.nvim_create_augroup("LualineBlocks", { clear = true }),
   callback = set_block_hl,
