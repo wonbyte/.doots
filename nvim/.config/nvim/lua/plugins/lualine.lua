@@ -196,15 +196,18 @@ local function bar_theme()
   local c = require("oldschool.palette")
   local bar = { fg = c.white, bg = c.bg_p1 }
   local dim = { fg = c.quartz, bg = c.bg_p1 }
-  local function mode(color)
+  local function mode(color, text)
     return {
-      a = { fg = c.black, bg = color, gui = "bold" },
+      a = { fg = text or c.black, bg = color, gui = "bold" },
       b = bar,
       c = bar,
     }
   end
   return {
-    normal = mode(c.quartz),
+    -- Normal mode: the same gray block with white text as the location
+    -- block at the right end, so the two ends of the bar match. The other
+    -- modes are a color of the palette, so a mode change is easy to see.
+    normal = mode(c.bg_p4, c.white),
     insert = mode(c.yellow),
     visual = mode(c.niagara),
     replace = mode(c.red_p1),
