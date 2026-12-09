@@ -77,10 +77,11 @@ vim.api.nvim_create_autocmd("PackChanged", {
 -- Update plugins with :lua vim.pack.update() (then :write to confirm)
 -- ============================================================================
 vim.pack.add({
-  -- Colorscheme. Melange has no setup() function -- it is configured (if at
-  -- all) via vim.g.melange_enable_font_variants BEFORE :colorscheme, and
-  -- customized via a ColorScheme autocmd (see plugins/colorscheme.lua).
-  "https://github.com/savq/melange-nvim",
+  -- Colorscheme: oldschool, a port of Tsoding's gruber-darker theme for
+  -- Emacs. It has no setup() function and no options; it is applied by
+  -- :colorscheme in plugins/colorscheme.lua. The status line reads its
+  -- palette (see plugins/lualine.lua).
+  "https://github.com/wonbyte/oldschool",
 
   -- Statusline
   "https://github.com/nvim-lualine/lualine.nvim",

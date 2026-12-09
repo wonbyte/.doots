@@ -13,7 +13,8 @@ end
 -- own section separators are off. (lualine also clears each highlight
 -- group that one of its separators has used when the colorscheme changes,
 -- which would wipe the colors of these blocks.)
--- The colors come from the melange palette, so they follow the theme.
+-- The colors come from the palette of the oldschool theme (Tsoding's
+-- gruber-darker), so the bar uses only colors of that theme.
 --
 -- Both sides are one connected chain with no gaps. Each item is one shade
 -- darker than its neighbor on the outside, so the solid arrow between two
@@ -46,19 +47,17 @@ end
 local lead_bg, lead_fg
 
 local function set_block_hl()
-  local gray = require("melange/palettes/" .. vim.o.background).a
+  local c = require("oldschool.palette")
   local hl = vim.api.nvim_set_hl
+  -- bar: the status line itself, the same color as the Emacs mode line of
+  -- the original. dark and last: the two ends of the fade.
+  local bar, dark, last = c.bg_p1, c.bg_m1, c.bg_p4
 
-  -- The shades. shade(1) is the background color (a little darker than
-  -- the bar) and shade(CHAIN_MAX + 1) is the brown of the end block, with
-  -- even steps between them. The steps are large on purpose, so each arrow
-  -- shows clearly. The text gets lighter with the shade, so it stays easy
-  -- to read on all of them.
+  -- The shades. shade(1) is the darkest color (darker than the bar) and
+  -- shade(CHAIN_MAX + 1) is the color of the end block, with even steps
+  -- between them, so each arrow shows.
   local function shade(i)
-    return mix(gray.bg, gray.ui, (i - 1) / CHAIN_MAX)
-  end
-  local function text(i)
-    return mix(gray.com, gray.fg, (i - 1) / (CHAIN_MAX - 1))
+    return mix(dark, last, (i - 1) / CHAIN_MAX)
   end
 
   -- Left side. Item k is the k-th block after the mode block. It uses the
@@ -73,9 +72,13 @@ local function set_block_hl()
   --                        item k: its shade on the bar
   for k = 1, LEFT_MAX do
     local i = CHAIN_MAX + 1 - k
-    hl(0, "LualineLeft" .. k, { fg = text(i), bg = shade(i), bold = k == 1 })
+    hl(0, "LualineLeft" .. k, {
+      fg = k == 1 and c.white or c.fg,
+      bg = shade(i),
+      bold = k == 1,
+    })
     hl(0, "LualineLeftArrow" .. k, { fg = shade(i + 1), bg = shade(i) })
-    hl(0, "LualineLeftClose" .. k, { fg = shade(i), bg = gray.float })
+    hl(0, "LualineLeftClose" .. k, { fg = shade(i), bg = bar })
   end
   lead_bg, lead_fg = shade(CHAIN_MAX), nil
 
@@ -86,15 +89,15 @@ local function set_block_hl()
   --                         shade before it (on the bar for i = 1)
   --   LualineChainEnd<i>    the arrow into the end block when item i is
   --                         the last one (i = 0: no items at all)
-  local before = gray.float
-  hl(0, "LualineChainEnd0", { fg = gray.ui, bg = before })
+  local before = bar
+  hl(0, "LualineChainEnd0", { fg = last, bg = before })
   for i = 1, CHAIN_MAX do
-    hl(0, "LualineChain" .. i, { fg = text(i), bg = shade(i) })
+    hl(0, "LualineChain" .. i, { fg = c.fg, bg = shade(i) })
     hl(0, "LualineChainArrow" .. i, { fg = shade(i), bg = before })
-    hl(0, "LualineChainEnd" .. i, { fg = gray.ui, bg = shade(i) })
+    hl(0, "LualineChainEnd" .. i, { fg = last, bg = shade(i) })
     before = shade(i)
   end
-  hl(0, "LualineBlockEnd", { fg = gray.bg, bg = gray.ui, bold = true })
+  hl(0, "LualineBlockEnd", { fg = c.white, bg = last, bold = true })
 end
 set_block_hl()
 
@@ -174,7 +177,7 @@ local function chain_item(text)
     .. " "
 end
 
--- The last item: a solid arrow into the brown block.
+-- The last item: a solid arrow into the end block.
 local function chain_end(text)
   return "%#LualineChainEnd"
     .. chain_len
@@ -185,9 +188,35 @@ local function chain_end(text)
     .. " "
 end
 
+-- The lualine theme. The bar is the flat mode line of the original
+-- (white on bg+1, quartz in a window that is not active). The mode block
+-- is a filled block in a color of the palette; the first arrow of the
+-- left chain follows it (see set_lead_hl).
+local function bar_theme()
+  local c = require("oldschool.palette")
+  local bar = { fg = c.white, bg = c.bg_p1 }
+  local dim = { fg = c.quartz, bg = c.bg_p1 }
+  local function mode(color)
+    return {
+      a = { fg = c.black, bg = color, gui = "bold" },
+      b = bar,
+      c = bar,
+    }
+  end
+  return {
+    normal = mode(c.quartz),
+    insert = mode(c.yellow),
+    visual = mode(c.niagara),
+    replace = mode(c.red_p1),
+    command = mode(c.brown),
+    terminal = mode(c.wisteria),
+    inactive = { a = dim, b = dim, c = dim },
+  }
+end
+
 require("lualine").setup({
   options = {
-    theme = "melange",
+    theme = bar_theme(),
     icons_enabled = false,
     component_separators = { left = "", right = "" },
     -- No separators from lualine: the blocks below draw every arrow
@@ -238,7 +267,7 @@ require("lualine").setup({
   extensions = { "quickfix" },
 })
 
--- :colorscheme (and a 'background' change) clears custom groups, so set
+-- :colorscheme clears custom groups, so set
 -- them again.
 vim.api.nvim_create_autocmd("ColorScheme", {
   group = vim.api.nvim_create_augroup("LualineBlocks", { clear = true }),
