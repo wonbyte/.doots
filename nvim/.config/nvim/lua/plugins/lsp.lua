@@ -493,6 +493,24 @@ vim.api.nvim_create_autocmd("LspAttach", {
   callback = on_lsp_attach,
 })
 
+-- Keep markdown marks hidden in LSP doc windows (hover, signature help).
+-- These windows hide marks such as ``` and `, but Neovim sets
+-- 'concealcursor' to "" there, so the line under the cursor shows them
+-- again. That is visible after a second K, which moves the cursor into the
+-- window. Neovim marks each such window with w:lsp_floating_bufnr (see
+-- vim.lsp.util.open_floating_preview), and the cursor can only be in the
+-- window after WinEnter, so the option is set then.
+vim.api.nvim_create_autocmd("WinEnter", {
+  group = vim.api.nvim_create_augroup("LspFloatConceal", { clear = true }),
+  desc = "Keep markdown marks hidden on the cursor line of LSP doc windows",
+  callback = function()
+    local win = vim.api.nvim_get_current_win()
+    if vim.w[win].lsp_floating_bufnr then
+      vim.wo[win][0].concealcursor = "n"
+    end
+  end,
+})
+
 for server_name, server_config in pairs(servers) do
   vim.lsp.config(server_name, server_config)
   vim.lsp.enable(server_name)
