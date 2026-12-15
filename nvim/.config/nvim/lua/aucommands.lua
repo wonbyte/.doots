@@ -114,6 +114,7 @@ autocmd("TextYankPost", {
   group = augroup("YankHighlight", { clear = true }),
   desc = "Highlight yanked text briefly",
   callback = function()
-    vim.hl.on_yank({ higroup = "IncSearch", timeout = 100 })
+    -- vim.hl.hl_op is the Neovim 0.13 name of vim.hl.on_yank.
+    vim.hl.hl_op({ higroup = "IncSearch", timeout = 100 })
   end,
 })

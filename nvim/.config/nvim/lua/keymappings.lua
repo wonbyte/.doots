@@ -39,12 +39,15 @@ keymap("v", ">", ">gv", { desc = "Indent right and reselect" })
 -- whitespace changes by default; this opts INTO ignoring them when a
 -- noisy reindent-heavy diff calls for it.
 keymap("n", "<leader>dw", function()
-  local diffopt = vim.opt.diffopt:get()
-  if vim.tbl_contains(diffopt, "iwhite") then
-    vim.opt.diffopt:remove("iwhite")
+  -- The option is read as a plain string and changed with :set. The
+  -- vim.opt interface is not used here: its get() gives a list in Neovim
+  -- 0.12 and a map in 0.13, and its remove() left "iwhite" in place in
+  -- 0.13.
+  if vim.tbl_contains(vim.split(vim.o.diffopt, ","), "iwhite") then
+    vim.cmd("set diffopt-=iwhite")
     vim.notify("Diff: showing whitespace changes", vim.log.levels.INFO)
   else
-    vim.opt.diffopt:append("iwhite")
+    vim.cmd("set diffopt+=iwhite")
     vim.notify("Diff: ignoring whitespace changes", vim.log.levels.INFO)
   end
 end, { desc = "Toggle whitespace in diffs" })
