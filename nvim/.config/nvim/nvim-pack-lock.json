@@ -1,7 +1,7 @@
 {
   "plugins": {
     "SchemaStore.nvim": {
-      "rev": "33f83ce6bf28286dcad3283cca304c8104d04420",
+      "rev": "064cb654c6b7557de0a93f0c9a19a73ec6c0c97d",
       "src": "https://github.com/b0o/SchemaStore.nvim"
     },
     "blink.cmp": {
