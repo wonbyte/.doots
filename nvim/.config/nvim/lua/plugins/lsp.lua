@@ -433,7 +433,23 @@ local function on_lsp_attach(args)
   local keymaps = {
     { "n", "gd", vim.lsp.buf.definition, "[LSP] Go to definition" },
     { "n", "gD", vim.lsp.buf.declaration, "[LSP] Go to declaration" },
-    { "n", "gr", vim.lsp.buf.references, "[LSP] References" },
+    {
+      "n",
+      "gr",
+      vim.lsp.buf.references,
+      "[LSP] References",
+      -- nowait: Neovim 0.12 ships global gr* defaults (grn, grr, gra, gri,
+      -- grt, grx). Our buffer-local "gr" is a prefix of all of them, so
+      -- without nowait every press of gr would sit out 'timeoutlen' (300ms)
+      -- waiting to see whether a longer mapping was being typed.
+      --
+      -- The flip side: once gr fires instantly, the gr* defaults become
+      -- unreachable in LSP buffers. That is fine because every one of them
+      -- has a local equivalent -- grn -> <leader>rn, grr -> gr, gra ->
+      -- <leader>ca, gri -> gI, grt -> <leader>D, grx -> <leader>cl. If a new
+      -- gr* default ever appears upstream, it needs a mapping here too.
+      { nowait = true },
+    },
     -- gI, not gi: gi is a useful Vim built-in (insert at the last insert
     -- position), so it stays untouched.
     { "n", "gI", vim.lsp.buf.implementation, "[LSP] Go to implementation" },
@@ -475,22 +491,9 @@ local function on_lsp_attach(args)
   }
 
   for _, km in ipairs(keymaps) do
-    -- nowait: Neovim 0.12 ships global gr* defaults (grn, grr, gra, gri,
-    -- grt, grx). Our buffer-local "gr" is a prefix of all of them, so
-    -- without nowait every press of gr would sit out 'timeoutlen' (300ms)
-    -- waiting to see whether a longer mapping was being typed.
-    --
-    -- The flip side: once gr fires instantly, the gr* defaults become
-    -- unreachable in LSP buffers. That is fine because every one of them
-    -- has a local equivalent -- grn -> <leader>rn, grr -> gr, gra ->
-    -- <leader>ca, gri -> gI, grt -> <leader>D, grx -> <leader>cl. If a new
-    -- gr* default ever appears upstream, it needs a mapping here too.
-    vim.keymap.set(
-      km[1],
-      km[2],
-      km[3],
-      { buffer = bufnr, desc = km[4], nowait = true }
-    )
+    local opts =
+      vim.tbl_extend("force", { buffer = bufnr, desc = km[4] }, km[5] or {})
+    vim.keymap.set(km[1], km[2], km[3], opts)
   end
 end
 

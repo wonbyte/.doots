@@ -7,6 +7,10 @@ autocmd("BufWritePre", {
   pattern = "*",
   desc = "Remove trailing whitespace when conform won't format this buffer",
   callback = function(args)
+    if not vim.bo[args.buf].modifiable or vim.bo[args.buf].binary then
+      return
+    end
+
     -- Ask conform what it would actually do for THIS buffer, right now,
     -- instead of maintaining a hard-coded filetype list that mirrors
     -- formatters_by_ft in conform.lua.

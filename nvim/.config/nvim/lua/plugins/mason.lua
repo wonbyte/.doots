@@ -31,13 +31,29 @@ local ensure_installed = {
   "stylua", -- lua
 }
 
-local registry = require("mason-registry")
-registry.refresh(function()
-  for _, name in ipairs(ensure_installed) do
-    local ok, pkg = pcall(registry.get_package, name)
-    if ok and not pkg:is_installed() then
-      vim.notify("mason: installing " .. name, vim.log.levels.INFO)
-      pkg:install()
+local pkg_root = vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "packages")
+local missing = vim.tbl_filter(function(name)
+  return vim.uv.fs_stat(vim.fs.joinpath(pkg_root, name)) == nil
+end, ensure_installed)
+
+if #missing > 0 then
+  local registry = require("mason-registry")
+  registry.refresh(function(success)
+    if not success then
+      vim.schedule(function()
+        vim.notify(
+          "mason: registry refresh failed; skipping install",
+          vim.log.levels.WARN
+        )
+      end)
+      return
     end
-  end
-end)
+    for _, name in ipairs(missing) do
+      local ok, pkg = pcall(registry.get_package, name)
+      if ok and not pkg:is_installed() then
+        vim.notify("mason: installing " .. name, vim.log.levels.INFO)
+        pkg:install()
+      end
+    end
+  end)
+end

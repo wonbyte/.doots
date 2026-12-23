@@ -27,7 +27,10 @@ end
 register_custom_parsers()
 
 vim.api.nvim_create_autocmd("User", {
-  group = vim.api.nvim_create_augroup("TreesitterCustomParsers", { clear = true }),
+  group = vim.api.nvim_create_augroup(
+    "TreesitterCustomParsers",
+    { clear = true }
+  ),
   pattern = "TSUpdate",
   callback = register_custom_parsers,
 })
@@ -58,9 +61,8 @@ vim.api.nvim_create_autocmd("FileType", {
 
 -- 2) Install missing parsers.
 --
--- install() runs asynchronously and skips any language that is already
--- installed, so calling it on every startup is a no-op once the list is
--- satisfied. No need to diff against get_installed() ourselves.
+-- Check against get_installed() first so normal startups skip install(),
+-- which would otherwise reload the full parser registry and re-fire TSUpdate.
 local ensure_installed = {
   "bash",
   "blood",
@@ -100,4 +102,11 @@ local ensure_installed = {
   "yaml",
 }
 
-ts.install(ensure_installed)
+local installed = ts.get_installed()
+local missing = vim.tbl_filter(function(lang)
+  return not vim.list_contains(installed, lang)
+end, ensure_installed)
+
+if #missing > 0 then
+  ts.install(missing)
+end

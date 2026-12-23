@@ -54,52 +54,18 @@ local opts = {
 
 -- Search dotfiles using Telescope and ripgrep
 local function search_dotfiles()
-  local finders = require("telescope.finders")
-  local pickers = require("telescope.pickers")
-  local make_entry = require("telescope.make_entry")
-  local conf = require("telescope.config").values
   local dotfiles_dir = vim.env.DOTFILES or vim.fn.expand("~/.doots")
 
-  local picker_opts = { cwd = dotfiles_dir }
-
-  local finder = finders.new_async_job({
-    command_generator = function(prompt)
-      -- --hidden also lists everything inside .git/ (most of the results
-      -- in this repo), so skip .git in ripgrep itself instead of making
-      -- telescope filter it out afterwards.
-      local args = {
-        "rg",
-        "--files",
-        "--hidden",
-        "--follow",
-        "--glob",
-        "!.git",
-      }
-
-      -- Match files based on user input (as a glob)
-      if prompt and prompt ~= "" then
-        table.insert(args, "-g")
-        table.insert(args, "*" .. prompt .. "*")
-      end
-
-      return args
-    end,
+  builtin.find_files({
+    prompt_title = "< Dotfiles >",
     cwd = dotfiles_dir,
-    entry_maker = make_entry.gen_from_file(picker_opts),
+    hidden = true,
+    follow = true,
+    -- --hidden also lists everything inside .git/ (most of the results in
+    -- this repo), so skip .git in ripgrep itself instead of making telescope
+    -- filter it out afterwards.
+    find_command = { "rg", "--files", "--color", "never", "--glob", "!.git" },
   })
-
-  pickers
-    .new(picker_opts, {
-      prompt_title = "< Dotfiles >",
-      finder = finder,
-      previewer = conf.file_previewer(picker_opts),
-      -- Use conf.file_sorter (the configured file sorter) rather than a hard
-      -- coded sorters.get_fuzzy_file(). Because fzf-native overrides the file
-      -- sorter, this routes the custom picker through the compiled native
-      -- sorter instead of the pure-Lua fuzzy fallback.
-      sorter = conf.file_sorter(picker_opts),
-    })
-    :find()
 end
 
 -- Multi-field live grep with pattern and glob
