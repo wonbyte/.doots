@@ -14,6 +14,24 @@
 
 local ts = require("nvim-treesitter")
 
+-- Register custom parsers not bundled in nvim-treesitter's registry.
+local function register_custom_parsers()
+  require("nvim-treesitter.parsers").blood = {
+    install_info = {
+      url = "https://github.com/anomalyco/tree-sitter-blood",
+      queries = "queries",
+    },
+  }
+end
+
+register_custom_parsers()
+
+vim.api.nvim_create_autocmd("User", {
+  group = vim.api.nvim_create_augroup("TreesitterCustomParsers", { clear = true }),
+  pattern = "TSUpdate",
+  callback = register_custom_parsers,
+})
+
 -- 1) Enable highlighting and indentation per buffer.
 --
 -- vim.treesitter.start() errors if no parser exists for the buffer's
@@ -45,6 +63,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- satisfied. No need to diff against get_installed() ourselves.
 local ensure_installed = {
   "bash",
+  "blood",
   "css",
   "diff",
   "dockerfile",

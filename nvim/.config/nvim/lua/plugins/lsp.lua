@@ -41,6 +41,12 @@ local odin_root
 local tsgo_start_buf = {}
 
 local servers = {
+  -- Blood (built-in LSP shipped with the `blood` toolchain)
+  blood = {
+    cmd = { "blood", "lsp" },
+    filetypes = { "blood" },
+    root_markers = { { "workspace.blood", "package.blood" }, ".git" },
+  },
   -- Go
   gopls = {
     cmd = { "gopls" },
