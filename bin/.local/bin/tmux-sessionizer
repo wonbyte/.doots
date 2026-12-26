@@ -19,7 +19,9 @@ resolve_directory_arg() {
     local arg="$1"
 
     if [[ -d "$arg" ]]; then
-        printf '%s\n' "$arg"
+        # Make the path absolute: the session name comes from its last
+        # part, and "." or ".." would give the name "_" or "__".
+        (CDPATH='' cd -- "$arg" && pwd)
     elif [[ -d "$CODE_DIR/$arg" ]]; then
         printf '%s\n' "$CODE_DIR/$arg"
     else

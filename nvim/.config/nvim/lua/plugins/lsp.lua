@@ -294,9 +294,9 @@ local servers = {
         end
       end
 
-      -- cmd-as-function MUST return an rpc client: client.lua assigns the
-      -- return value to self.rpc with no nil check. error() gives a clear
-      -- message here instead of a cryptic nil-index traceback later.
+      -- Neovim 0.13 does not start the client when cmd-as-function returns
+      -- nil, but it only writes that to the LSP log. error() is used so the
+      -- reason shows as a message.
       if not bin then
         local msg = "tsgo: no native tsgo or TypeScript 7+ tsc found "
           .. "upward from "

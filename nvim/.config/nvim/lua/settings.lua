@@ -1,7 +1,7 @@
 -- Suppress the netrw banner
 vim.g.netrw_banner = 0
 
--- Faster UI updates (CursorHold, swap-write interval; also used by LSP)
+-- Faster UI updates (CursorHold, swap-write interval)
 vim.o.updatetime = 300
 
 -- Time to wait for a mapped key sequence. No mapping in this config is

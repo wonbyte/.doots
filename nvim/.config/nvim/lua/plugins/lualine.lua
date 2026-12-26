@@ -1,10 +1,33 @@
 -- Diagnostics have no inline display (virtual_text, virtual_lines and
 -- underline are all off in lsp.lua), so the statusline carries the counts.
--- vim.lsp.status() shows server progress messages (for example, while a
--- server loads a project). It returns "" when idle, so the component
--- disappears on its own.
+--
+-- Server progress messages (for example, while a server loads a project)
+-- are kept here from the LspProgress event at the end of this file.
+-- vim.lsp.status() is not used: it consumes the messages it returns, so a
+-- second call (the next statusline redraw) gives "" while the server still
+-- works.
+--
+-- Key: "<client id>:<token>". Value: the client id and the text of a task
+-- that has not ended.
+local progress = {}
+local progress_last -- key of the task with the newest message
+
 local function lsp_status()
-  return vim.lsp.status()
+  -- A server that stops in the middle of a task sends no "end" message.
+  for key, item in pairs(progress) do
+    local client = vim.lsp.get_client_by_id(item.client_id)
+    if not client or client:is_stopped() then
+      progress[key] = nil
+    end
+  end
+  local item = progress[progress_last] or select(2, next(progress))
+  if not item then
+    return ""
+  end
+  -- lualine puts the text in 'statusline' as it is, and "%" starts a
+  -- statusline item there ("30%: Indexing" is error E539). "%%" is one
+  -- literal percent sign.
+  return (item.text:gsub("%%", "%%%%"))
 end
 
 -- Arrow blocks, the same look as the tmux status bar. lualine can only
@@ -284,7 +307,26 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 local progress_timer = assert(vim.uv.new_timer())
 vim.api.nvim_create_autocmd("LspProgress", {
   group = vim.api.nvim_create_augroup("LualineLspProgress", { clear = true }),
-  callback = function()
+  callback = function(ev)
+    local value = ev.data.params.value
+    if type(value) == "table" and value.kind then
+      local key = ev.data.client_id .. ":" .. tostring(ev.data.params.token)
+      if value.kind == "end" then
+        progress[key] = nil
+      else
+        -- Neovim copies the title of the "begin" message to each "report".
+        local text = value.title or ""
+        if value.message then
+          text = text ~= "" and (text .. ": " .. value.message) or value.message
+        end
+        if type(value.percentage) == "number" then
+          text = string.format("%d%%: %s", value.percentage, text)
+        end
+        progress[key] = { client_id = ev.data.client_id, text = text }
+        progress_last = key
+      end
+    end
+
     if progress_timer:is_active() then
       return
     end
