@@ -45,7 +45,9 @@ local servers = {
   blood = {
     cmd = { "blood", "lsp" },
     filetypes = { "blood" },
-    root_markers = { { "workspace.blood", "package.blood" }, ".git" },
+    -- workspace.blood before package.blood: a workspace member attaches at
+    -- the workspace root, not at its own package folder.
+    root_markers = { "workspace.blood", "package.blood", ".git" },
   },
   -- Go
   gopls = {

@@ -17,9 +17,11 @@ local ts = require("nvim-treesitter")
 -- Register custom parsers not bundled in nvim-treesitter's registry.
 local function register_custom_parsers()
   require("nvim-treesitter.parsers").blood = {
+    -- No "queries" entry: the queries in that repository are made for Zed
+    -- (their indent captures give no indent in Neovim). The Neovim queries
+    -- are in queries/blood/ in this config.
     install_info = {
       url = "https://github.com/anomalyco/tree-sitter-blood",
-      queries = "queries",
     },
   }
 end
@@ -61,8 +63,10 @@ vim.api.nvim_create_autocmd("FileType", {
 
 -- 2) Install missing parsers.
 --
--- Check against get_installed() first so normal startups skip install(),
--- which would otherwise reload the full parser registry and re-fire TSUpdate.
+-- Check against get_installed("parsers") first so normal startups skip
+-- install(), which would otherwise reload the full parser registry and
+-- re-fire TSUpdate. "parsers" only: a language that has queries but no
+-- compiled parser is not installed.
 local ensure_installed = {
   "bash",
   "blood",
@@ -102,7 +106,7 @@ local ensure_installed = {
   "yaml",
 }
 
-local installed = ts.get_installed()
+local installed = ts.get_installed("parsers")
 local missing = vim.tbl_filter(function(lang)
   return not vim.list_contains(installed, lang)
 end, ensure_installed)

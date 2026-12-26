@@ -91,16 +91,6 @@ autocmd("FileType", {
   end,
 })
 
--- Blood line comments (`// %s`) for Neovim's built-in `gc` operator.
-autocmd("FileType", {
-  group = augroup("BloodComment", { clear = true }),
-  pattern = "blood",
-  desc = "Set commentstring for Blood",
-  callback = function()
-    vim.bo.commentstring = "// %s"
-  end,
-})
-
 -- Spell-check comments and strings in code. With Treesitter highlighting
 -- active, Neovim only checks @spell captures, so identifiers and keywords
 -- are never flagged.
