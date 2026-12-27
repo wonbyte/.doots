@@ -30,7 +30,11 @@ autocmd("BufWritePre", {
 
     -- Markdown: trailing double-space is a hard line break, so trimming
     -- would silently change rendered output.
-    if vim.bo[args.buf].filetype == "markdown" then
+    -- Diff: trailing whitespace on a line is part of the patch. Without it
+    -- the patch does not apply (a .patch file, or the hunk editor of
+    -- `git add -p`).
+    local ft = vim.bo[args.buf].filetype
+    if ft == "markdown" or ft == "diff" then
       return
     end
 

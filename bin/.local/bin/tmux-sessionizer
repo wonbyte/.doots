@@ -18,14 +18,20 @@ die() {
 resolve_directory_arg() {
     local arg="$1"
 
+    [[ -n "$arg" ]] || die "the directory argument is empty"
+
+    # A relative path gets "./" in front, so a directory with the name "-"
+    # is not read as `cd -` (the previous directory).
+    [[ "$arg" == /* ]] || arg="./$arg"
+
     if [[ -d "$arg" ]]; then
         # Make the path absolute: the session name comes from its last
         # part, and "." or ".." would give the name "_" or "__".
         (CDPATH='' cd -- "$arg" && pwd)
-    elif [[ -d "$CODE_DIR/$arg" ]]; then
-        printf '%s\n' "$CODE_DIR/$arg"
+    elif [[ -d "$CODE_DIR/$1" ]]; then
+        printf '%s\n' "$CODE_DIR/$1"
     else
-        die "directory not found: $arg"
+        die "directory not found: $1"
     fi
 }
 

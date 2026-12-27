@@ -479,7 +479,7 @@ local function on_lsp_attach(args)
     { "n", "<leader>D", vim.lsp.buf.type_definition, "[LSP] Type definition" },
     { "n", "<leader>rn", vim.lsp.buf.rename, "[LSP] Rename symbol" },
     -- Run the code lens on this line (replaces the grx default, which the
-    -- nowait "gr" below makes unreachable). gopls offers lenses.
+    -- nowait "gr" above makes unreachable). gopls offers lenses.
     { "n", "<leader>cl", vim.lsp.codelens.run, "[LSP] Run code lens" },
     {
       { "n", "v" },

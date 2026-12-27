@@ -4,10 +4,10 @@
 -- indentation, and folding are built into Neovim itself; this file only
 -- installs parsers and turns those features on per buffer.
 --
--- install() copies both the parser and its query files into install_dir,
--- which defaults to stdpath("data") .. "/site". That directory is already on
--- runtimepath, so Neovim finds queries/<lang>/*.scm there with no extra rtp
--- manipulation.
+-- install() puts the parser, and a link to its query files in the plugin,
+-- into install_dir, which defaults to stdpath("data") .. "/site". That
+-- directory is already on runtimepath, so Neovim finds queries/<lang>/*.scm
+-- there with no extra rtp manipulation.
 --
 -- Re-syncing parsers when the plugin itself updates is handled by the
 -- PackChanged hook in init.lua, not here.
@@ -51,7 +51,31 @@ vim.api.nvim_create_autocmd("User", {
 -- Folds are window options, so they are set in each window that shows the
 -- buffer, now and when the buffer enters a window later. foldlevel 99: all
 -- folds are open until you close one (zc, zM).
-local function set_folds(win)
+--
+-- They are set one time for each buffer in each window (w:ts_folds holds
+-- the buffers that are done). After that the window keeps its own fold
+-- state, so the folds you closed stay closed when you go to a different
+-- buffer and come back, or reload the file.
+--
+-- A diff window is left alone: it uses foldmethod=diff to hide the text
+-- that did not change.
+--
+-- A buffer with more lines than this gets no folds. Neovim computes the
+-- folds of the whole buffer when the file opens, and that blocks the
+-- editor (0.4 seconds at 40 000 lines, 2.7 seconds at 400 000 lines).
+local max_fold_lines = 10000
+
+local function set_folds(win, buf)
+  if vim.wo[win].diff then
+    return
+  end
+  local done = vim.w[win].ts_folds or {}
+  local key = tostring(buf)
+  if done[key] then
+    return
+  end
+  done[key] = true
+  vim.w[win].ts_folds = done
   vim.wo[win][0].foldmethod = "expr"
   vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
   vim.wo[win][0].foldlevel = 99
@@ -68,10 +92,14 @@ vim.api.nvim_create_autocmd("FileType", {
       vim.bo[args.buf].indentexpr =
         "v:lua.require'nvim-treesitter'.indentexpr()"
     end
-    if lang and vim.treesitter.query.get(lang, "folds") then
+    if
+      lang
+      and vim.treesitter.query.get(lang, "folds")
+      and vim.api.nvim_buf_line_count(args.buf) <= max_fold_lines
+    then
       vim.b[args.buf].ts_folds = true
       for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-        set_folds(win)
+        set_folds(win, args.buf)
       end
     end
   end,
@@ -81,7 +109,7 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
   group = vim.api.nvim_create_augroup("TreesitterFolds", { clear = true }),
   callback = function(args)
     if vim.b[args.buf].ts_folds then
-      set_folds(vim.api.nvim_get_current_win())
+      set_folds(vim.api.nvim_get_current_win(), args.buf)
     end
   end,
 })
