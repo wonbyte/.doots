@@ -176,6 +176,15 @@ local servers = {
   gopls = {
     cmd = { "gopls" },
     filetypes = { "go", "gomod", "gowork" },
+    -- The server watches files itself (fileWatcher below), so Neovim does
+    -- not. In a go.work project gopls asks for a watch on the "vendor"
+    -- folder also when there is none, and Neovim then shows an error:
+    -- "Couldn't watch .../vendor".
+    capabilities = {
+      workspace = {
+        didChangeWatchedFiles = { dynamicRegistration = false },
+      },
+    },
     -- The same rules as nvim-lspconfig's gopls config: go.work before
     -- go.mod, so all modules of a workspace share one server.
     root_dir = function(bufnr, on_dir)
@@ -217,6 +226,10 @@ local servers = {
           shadow = true,
         },
         staticcheck = true,
+        -- Experimental in gopls. If a new version removes it, delete this
+        -- line and `capabilities` above, or gopls does not see changes made
+        -- outside Neovim.
+        fileWatcher = "fsnotify",
         -- gofumpt is a stricter superset of gofmt. Left false so gopls
         -- diagnostics match conform's goimports output (gofmt style).
         gofumpt = false,
