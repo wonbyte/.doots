@@ -1,4 +1,4 @@
-;;; Comments — `//` line comments and `///` doc comments (no `/* */`).
+;;; Comments -- `//` line comments and `///` doc comments (no `/* */`).
 (doc_comment) @comment.doc
 (line_comment) @comment
 (shebang) @comment

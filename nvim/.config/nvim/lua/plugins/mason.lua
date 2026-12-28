@@ -51,8 +51,14 @@ if #missing > 0 then
     end
     for _, name in ipairs(missing) do
       local ok, pkg = pcall(registry.get_package, name)
-      if ok and not pkg:is_installed() then
-        vim.notify("mason: installing " .. name, vim.log.levels.INFO)
+      if not ok then
+        vim.schedule(function()
+          vim.notify("mason: unknown package " .. name, vim.log.levels.WARN)
+        end)
+      elseif not pkg:is_installed() then
+        vim.schedule(function()
+          vim.notify("mason: installing " .. name, vim.log.levels.INFO)
+        end)
         pkg:install({}, function(installed)
           if not installed then
             vim.schedule(function()

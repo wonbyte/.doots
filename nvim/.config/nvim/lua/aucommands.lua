@@ -31,10 +31,12 @@ autocmd("BufWritePre", {
     -- conform reports nothing to run, and the trim takes over as fallback.
     -- (A formatter that runs and fails, on broken syntax for example,
     -- leaves the whitespace until the next save that works.)
-    local formatters, will_use_lsp =
-      require("conform").list_formatters_to_run(args.buf)
-    if #formatters > 0 or will_use_lsp then
-      return
+    local ok, conform = pcall(require, "conform")
+    if ok then
+      local formatters, will_use_lsp = conform.list_formatters_to_run(args.buf)
+      if #formatters > 0 or will_use_lsp then
+        return
+      end
     end
 
     -- Markdown: trailing double-space is a hard line break, so trimming
@@ -58,9 +60,11 @@ autocmd("BufWritePre", {
     -- keeppatterns: do not overwrite the last search pattern, so `n` after
     -- a save still repeats what you were actually searching for.
     -- keepjumps: do not add a jumplist entry for the substitution.
-    local view = vim.fn.winsaveview()
-    vim.cmd([[keeppatterns keepjumps %s/\s\+$//e]])
-    vim.fn.winrestview(view)
+    vim.api.nvim_buf_call(args.buf, function()
+      local view = vim.fn.winsaveview()
+      vim.cmd([[keeppatterns keepjumps %s/\s\+$//e]])
+      vim.fn.winrestview(view)
+    end)
   end,
 })
 
@@ -161,7 +165,8 @@ autocmd("TextYankPost", {
   group = augroup("YankHighlight", { clear = true }),
   desc = "Highlight yanked text briefly",
   callback = function()
-    -- vim.hl.hl_op is the Neovim 0.13 name of vim.hl.on_yank.
-    vim.hl.hl_op({ higroup = "IncSearch", timeout = 100 })
+    -- vim.hl.hl_op replaced vim.hl.on_yank in Neovim 0.13; keep 0.12 working.
+    local hl_yank = vim.hl.hl_op or vim.hl.on_yank
+    hl_yank({ higroup = "IncSearch", timeout = 100 })
   end,
 })

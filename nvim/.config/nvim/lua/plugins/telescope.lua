@@ -86,15 +86,17 @@ local function live_multigrep()
       -- Split on a DOUBLE space, not one. Single spaces stay part of the
       -- ripgrep pattern, so the input is: <pattern><space><space><glob>.
       -- With only one space, pieces[2] stays nil and no glob is applied.
-      local pieces = vim.split(prompt, "  ")
+      local pieces = vim.split(prompt, "  ", { plain = true })
       -- No pattern yet (prompt starts with the separator): run nothing.
       if pieces[1] == "" then
         return nil
       end
       local args = { "rg", "-e", pieces[1] }
 
-      if pieces[2] and pieces[2] ~= "" then
-        vim.list_extend(args, { "-g", pieces[2] })
+      for i = 2, #pieces do
+        if pieces[i] ~= "" then
+          table.insert(args, "--glob=" .. pieces[i])
+        end
       end
 
       return vim.list_extend(args, rg_flags)

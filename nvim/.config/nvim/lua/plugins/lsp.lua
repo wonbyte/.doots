@@ -193,7 +193,12 @@ local servers = {
             })
             :wait()
           local dirs = vim.split(vim.trim(res.stdout or ""), "\n")
-          if res.code == 0 and #dirs == 2 then
+          if
+            res.code == 0
+            and #dirs == 2
+            and dirs[1] ~= ""
+            and dirs[2] ~= ""
+          then
             go_libs = { vim.fs.joinpath(dirs[1], "src"), dirs[2] }
           end
         end
@@ -296,7 +301,9 @@ local servers = {
         odin_root = false
         local dir = vim.env.ODIN_ROOT
         if (not dir or dir == "") and vim.fn.executable("odin") == 1 then
-          local res = vim.system({ "odin", "root" }, { text = true }):wait()
+          local res = vim
+            .system({ "odin", "root" }, { text = true, timeout = 2000 })
+            :wait()
           dir = res.code == 0 and vim.trim(res.stdout or "") or nil
         end
         if dir and dir ~= "" then
@@ -314,7 +321,7 @@ local servers = {
       on_dir(
         running_root("ols", fname, libs)
           or vim.fs.root(bufnr, { "ols.json", ".git" })
-          or vim.fs.dirname(fname)
+          or (fname ~= "" and vim.fs.dirname(fname) or nil)
       )
     end,
   },
@@ -351,7 +358,9 @@ local servers = {
       }, { cwd = crate, text = true }, function(res)
         local manifest = res.code == 0 and vim.trim(res.stdout or "") or ""
         vim.schedule(function()
-          on_dir(manifest ~= "" and vim.fs.dirname(manifest) or crate)
+          if vim.api.nvim_buf_is_valid(bufnr) then
+            on_dir(manifest ~= "" and vim.fs.dirname(manifest) or crate)
+          end
         end)
       end)
     end,
@@ -376,10 +385,11 @@ local servers = {
     -- (root_dir below finds it). When cmd is a function it must start the
     -- RPC client itself via vim.lsp.rpc.start().
     cmd = function(dispatchers, config)
-      return vim.lsp.rpc.start(
-        { tsgo_bin[config.root_dir], "--lsp", "--stdio" },
-        dispatchers
-      )
+      local bin = config.root_dir and tsgo_bin[config.root_dir]
+      if not bin then
+        error("tsgo: no TypeScript 7+ binary resolved for root")
+      end
+      return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, dispatchers)
     end,
 
     filetypes = {
@@ -411,7 +421,16 @@ local servers = {
       -- No usable TypeScript: do not start, and say why one time for each
       -- project, not for each file. The next file that you open looks again,
       -- so the server starts after an `npm install`.
-      if not tsgo_bin[root] then
+      local cached = tsgo_bin[root]
+      if
+        cached
+        and cached:find("/", 1, true)
+        and not vim.uv.fs_stat(cached)
+      then
+        tsgo_bin[root] = nil
+        cached = nil
+      end
+      if not cached then
         local bin, reason = find_tsgo(bufnr)
         if not bin then
           if not tsgo_warned[root] then
@@ -421,6 +440,7 @@ local servers = {
           return
         end
         tsgo_bin[root] = bin
+        tsgo_warned[root] = nil
       end
       on_dir(root)
     end,

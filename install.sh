@@ -4,7 +4,7 @@ set -euo pipefail
 # Packages to stow. Each one is symlinked into $HOME via GNU Stow.
 folders=(bin fish nvim starship tmux)
 
-DOTFILES="${HOME}/.doots"
+DOTFILES="${DOTFILES:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)}"
 
 command -v stow >/dev/null || {
     echo "Error: GNU Stow is not installed." >&2
@@ -18,7 +18,7 @@ fi
 
 # Make sure these exist as real directories, so Stow links the files
 # inside them instead of linking the whole directory.
-mkdir -p "${HOME}/.local/bin" "${HOME}/.config"
+mkdir -p "${HOME}/.local/bin" "${HOME}/.config" "${HOME}/.config/fish"
 
 cd "$DOTFILES"
 
@@ -84,6 +84,8 @@ for folder in "${folders[@]}"; do
     find_conflicts "$folder"
 done
 
+[[ ${#present[@]} -gt 0 ]] || fail "No stow packages found in $DOTFILES."
+
 # Let Stow check the same thing with a dry run (-n). It refuses links that
 # it did not make, for example an absolute link into this repo. --adopt only
 # tells the dry run that the regular files found above are not a problem.
@@ -95,8 +97,14 @@ fi
 
 stamp="$(date +%Y%m%d%H%M%S)"
 for target in "${conflicts[@]}"; do
-    mv -- "$target" "${target}.bak.${stamp}"
-    echo "Moved existing file $target to ${target}.bak.${stamp}"
+    backup="${target}.bak.${stamp}"
+    suffix=1
+    while [[ -e "$backup" || -L "$backup" ]]; do
+        backup="${target}.bak.${stamp}.${suffix}"
+        ((suffix++))
+    done
+    mv -- "$target" "$backup"
+    echo "Moved existing file $target to $backup"
 done
 
 # -R (restow) = unstow then stow, which also prunes stale links.

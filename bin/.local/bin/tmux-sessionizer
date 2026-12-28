@@ -33,7 +33,7 @@ resolve_directory_arg() {
 
     if [[ -d "$arg" ]]; then
         printf '%s\n' "$arg"
-    elif [[ -d "$CODE_DIR/$1" ]]; then
+    elif [[ "$1" != /* && -d "$CODE_DIR/$1" ]]; then
         printf '%s\n' "$CODE_DIR/$1"
     else
         die "directory not found: $1"
@@ -85,23 +85,25 @@ main() {
     # "=" forces an exact name match (no prefix matching). -u: without it
     # tmux replaces letters such as "é" when the locale is not UTF-8.
     local parent="$selected" candidate name="" found="" path
-    candidate="$(session_name "$(basename "$selected")")"
+    candidate="$(session_name "$(basename -- "$selected")")"
     while :; do
         if ! tmux has-session -t "=$candidate" 2>/dev/null; then
             [[ -n "$name" ]] || name="$candidate"
-        else
-            path="$(tmux -u display-message -p -t "=$candidate:" \
-                '#{session_path}')"
+        elif path="$(tmux -u display-message -p -t "=$candidate:" \
+            '#{session_path}' 2>/dev/null)"; then
             # tmux prints "$" as "\$" in front of a letter.
             if [[ "${path//\\\$/\$}" == "$selected" ]]; then
                 name="$candidate"
                 found=1
                 break
             fi
+        else
+            # Session disappeared between has-session and display-message.
+            [[ -n "$name" ]] || name="$candidate"
         fi
-        parent="$(dirname "$parent")"
+        parent="$(dirname -- "$parent")"
         [[ "$parent" == / ]] && break
-        candidate="$(session_name "$(basename "$parent")")_$candidate"
+        candidate="$(session_name "$(basename -- "$parent")")_$candidate"
     done
     [[ -n "$name" ]] || die "no free session name for $selected"
 

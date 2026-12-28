@@ -38,6 +38,13 @@ local pack_hooks = {
   -- called at startup.
   ["telescope-fzf-native.nvim"] = function(ev)
     if ev.data.kind == "install" or ev.data.kind == "update" then
+      if vim.fn.executable("make") == 0 then
+        vim.notify(
+          "telescope-fzf-native build skipped: make is not installed",
+          vim.log.levels.ERROR
+        )
+        return
+      end
       local res = vim.system({ "make" }, { cwd = ev.data.path }):wait()
       if res.code ~= 0 then
         vim.notify(

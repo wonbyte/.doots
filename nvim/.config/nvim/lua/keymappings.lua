@@ -44,7 +44,7 @@ keymap("n", "<leader>dw", function()
   -- vim.opt interface is not used here: its get() gives a list in Neovim
   -- 0.12 and a map in 0.13, and its remove() left "iwhite" in place in
   -- 0.13.
-  if vim.tbl_contains(vim.split(vim.o.diffopt, ","), "iwhite") then
+  if vim.list_contains(vim.split(vim.o.diffopt, ","), "iwhite") then
     vim.cmd("set diffopt-=iwhite")
     vim.notify("Diff: showing whitespace changes", vim.log.levels.INFO)
   else

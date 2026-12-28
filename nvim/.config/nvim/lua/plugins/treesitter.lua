@@ -91,8 +91,8 @@ local function set_folds(win, force)
   vim.wo[win][0].foldlevel = 99
 end
 
--- The opposite, for a buffer that is now above the line limit (a file
--- that became larger on disk and was loaded again).
+-- The opposite, for a buffer that has no Tree-sitter folds (any more): it is
+-- above the line limit, or it has a different filetype now.
 local function clear_folds(win)
   if
     vim.wo[win].foldmethod == "expr" and vim.wo[win].foldexpr == ts_foldexpr
@@ -106,6 +106,10 @@ vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("TreesitterStart", { clear = true }),
   callback = function(args)
     if not pcall(vim.treesitter.start, args.buf) then
+      vim.b[args.buf].ts_folds = nil
+      for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+        clear_folds(win)
+      end
       return
     end
     local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
@@ -129,7 +133,7 @@ vim.api.nvim_create_autocmd("FileType", {
       for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
         set_folds(win, true)
       end
-    elseif vim.b[args.buf].ts_folds then
+    else
       vim.b[args.buf].ts_folds = nil
       for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
         clear_folds(win)
@@ -141,8 +145,11 @@ vim.api.nvim_create_autocmd("FileType", {
 vim.api.nvim_create_autocmd("BufWinEnter", {
   group = vim.api.nvim_create_augroup("TreesitterFolds", { clear = true }),
   callback = function(args)
+    local win = vim.api.nvim_get_current_win()
     if vim.b[args.buf].ts_folds then
-      set_folds(vim.api.nvim_get_current_win())
+      set_folds(win)
+    else
+      clear_folds(win)
     end
   end,
 })

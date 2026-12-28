@@ -18,15 +18,15 @@ set -g fish_greeting ""
 # these dirs in front again, and the global tools win.
 fish_add_path -P $HOME/.local/bin $HOME/.blood/bin $HOME/.cargo/bin $GOPATH/bin /usr/local/go/bin /opt/nvim/bin
 
-# Aliases (abbr in fish)
-abbr -a clr clear
-abbr -a v nvim
-abbr -a vi nvim
-abbr -a vim nvim
-
-# Interactive-only hooks. Run after PATH is set so tools in ~/.local/bin
-# are found, and guarded so a missing tool does not print an error.
+# Interactive-only aliases and hooks. Run after PATH is set so tools in
+# ~/.local/bin are found, and guarded so a missing tool does not print an
+# error.
 if status is-interactive
+    abbr -a clr clear
+    abbr -a v nvim
+    abbr -a vi nvim
+    abbr -a vim nvim
+
     command -q direnv; and direnv hook fish | source
     command -q starship; and starship init fish | source
 end

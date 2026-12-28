@@ -27,7 +27,7 @@ local function lsp_status()
   -- lualine puts the text in 'statusline' as it is, and "%" starts a
   -- statusline item there ("30%: Indexing" is error E539). "%%" is one
   -- literal percent sign.
-  return (item.text:gsub("%%", "%%%%"))
+  return (item.text:gsub("[\r\n]+", " "):gsub("%%", "%%%%"))
 end
 
 -- Arrow blocks, the same look as the tmux status bar. lualine can only
@@ -316,7 +316,7 @@ vim.api.nvim_create_autocmd("LspProgress", {
       else
         -- Neovim copies the title of the "begin" message to each "report".
         local text = value.title or ""
-        if value.message then
+        if value.message and value.message ~= "" then
           text = text ~= "" and (text .. ": " .. value.message) or value.message
         end
         if type(value.percentage) == "number" then
