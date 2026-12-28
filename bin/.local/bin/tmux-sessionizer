@@ -12,6 +12,13 @@ CODE_DIR="${CODE_DIR:-$HOME/code}"
 
 die() {
     echo "Error: $*" >&2
+    # The tmux key opens this script in a new window, and that window closes
+    # when the script stops. So show the error in the status line too. tmux
+    # reads "#" as the start of a format; "##" is one "#".
+    if [[ -n "${TMUX:-}" ]]; then
+        local message="Error: $*"
+        tmux display-message -d 4000 "${message//\#/##}" || true
+    fi
     exit 1
 }
 
@@ -44,15 +51,19 @@ select_directory() {
         [[ -d "$CODE_DIR" ]] \
             || die "$CODE_DIR does not exist. Create it or set CODE_DIR."
         # fzf exits non-zero when cancelled; treat that as "no selection".
-        find "$CODE_DIR" -mindepth 1 -maxdepth 1 -type d | sort | fzf || true
+        # "/" at the end and -xtype: also when $CODE_DIR, or a project in
+        # it, is a link to a directory.
+        find "${CODE_DIR%/}/" -mindepth 1 -maxdepth 1 -xtype d | sort | fzf \
+            || true
     fi
 }
 
-# tmux session names cannot contain "." or ":".
+# tmux session names cannot contain "." or ":". tmux also changes "#" (the
+# start of a format) and "$" (the start of a session id).
 # '\\' is tr's escape for one backslash, not a quote (SC1003).
 session_name() {
     # shellcheck disable=SC1003
-    printf '%s' "$1" | tr ' .:/\\' '_____'
+    printf '%s' "$1" | tr ' .:/\\#$[:cntrl:]' '_'
 }
 
 main() {
@@ -67,28 +78,39 @@ main() {
     # path is compared with the path of a session below.
     selected="$(CDPATH='' cd -- "$selected" && pwd)"
 
-    local name
-    name="$(session_name "$(basename "$selected")")"
-
     # Two projects can have the same last part (~/code/api and
-    # ~/work/api). While the session with this name is for a different
-    # directory, put the next parent directory in the name: work_api.
-    # "=" forces an exact name match (no prefix matching).
-    local parent="$selected"
-    while tmux has-session -t "=$name" 2>/dev/null \
-        && [[ "$(tmux display-message -p -t "=$name:" '#{session_path}')" \
-            != "$selected" ]]; do
+    # ~/work/api). So there is a list of possible names: api, work_api, and
+    # so on up to the root directory. Use the session in that list that is
+    # for this directory. If there is none, use the first free name.
+    # "=" forces an exact name match (no prefix matching). -u: without it
+    # tmux replaces letters such as "é" when the locale is not UTF-8.
+    local parent="$selected" candidate name="" found="" path
+    candidate="$(session_name "$(basename "$selected")")"
+    while :; do
+        if ! tmux has-session -t "=$candidate" 2>/dev/null; then
+            [[ -n "$name" ]] || name="$candidate"
+        else
+            path="$(tmux -u display-message -p -t "=$candidate:" \
+                '#{session_path}')"
+            # tmux prints "$" as "\$" in front of a letter.
+            if [[ "${path//\\\$/\$}" == "$selected" ]]; then
+                name="$candidate"
+                found=1
+                break
+            fi
+        fi
         parent="$(dirname "$parent")"
-        [[ "$parent" == / ]] && die "a different session has the name $name"
-        name="$(session_name "$(basename "$parent")")_$name"
+        [[ "$parent" == / ]] && break
+        candidate="$(session_name "$(basename "$parent")")_$candidate"
     done
+    [[ -n "$name" ]] || die "no free session name for $selected"
 
-    if [[ -z "${TMUX:-}" ]]; then
-        exec tmux new-session -A -s "$name" -c "$selected"
+    if [[ -z "$found" ]]; then
+        # "##" is one "#" (see die).
+        tmux new-session -d -s "$name" -c "${selected//\#/##}"
     fi
-
-    if ! tmux has-session -t "=$name" 2>/dev/null; then
-        tmux new-session -d -s "$name" -c "$selected"
+    if [[ -z "${TMUX:-}" ]]; then
+        exec tmux attach-session -t "=$name"
     fi
     tmux switch-client -t "=$name"
 }

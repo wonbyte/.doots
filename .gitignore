@@ -9,6 +9,7 @@ fish_variables
 fish/.config/fish/completions/
 fish/.config/fish/conf.d/
 fish/.config/fish/functions/
+fish/.config/fish/themes/
 
 # Ignore everything inside .local/bin/
 bin/.local/bin/*

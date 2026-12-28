@@ -27,9 +27,10 @@ keymap("n", "<leader>sr", [[:%s/\v]], { desc = "Substitute (very magic)" })
 -- EDITING
 -- ============================================================================
 
--- Keep selection while indenting
-keymap("v", "<", "<gv", { desc = "Indent left and reselect" })
-keymap("v", ">", ">gv", { desc = "Indent right and reselect" })
+-- Keep selection while indenting. "x", not "v": "v" is also Select mode,
+-- where a snippet placeholder is selected and "<" must type a "<".
+keymap("x", "<", "<gv", { desc = "Indent left and reselect" })
+keymap("x", ">", ">gv", { desc = "Indent right and reselect" })
 
 -- ============================================================================
 -- DIFF

@@ -36,9 +36,126 @@ local json_schemas
 -- (base, core, vendor). nil = not looked up yet; false = not found.
 local odin_root
 
--- tsgo: root dir -> the buffer that started it. root_dir records it so cmd
--- can resolve TypeScript from that file (see tsgo below).
-local tsgo_start_buf = {}
+-- gopls: the folders of the Go standard library and of downloaded modules.
+-- nil = not looked up yet.
+local go_libs
+
+-- tsgo: root dir -> the program to start, and the root dirs that already
+-- had the "no TypeScript 7+" message (see tsgo below).
+local tsgo_bin = {}
+local tsgo_warned = {}
+
+-- For a file in one of the library folders (opened with gd, for example):
+-- the root dir of the server that is already running for your project.
+-- Without this, a second server would start for the library folder. nil =
+-- not a library file, or no server is running.
+local function running_root(server, fname, libs)
+  for _, lib in ipairs(libs) do
+    if vim.fs.relpath(lib, fname) then
+      local clients = vim.lsp.get_clients({ name = server })
+      return #clients > 0 and clients[#clients].root_dir or nil
+    end
+  end
+end
+
+-- Looks upward from a tsgo buffer for a native TypeScript. Returns the
+-- program, or nil and the reason.
+local function find_tsgo(bufnr)
+  -- Resolve from the file, not from the root: in a monorepo the root can
+  -- be the .git dir above the package, so an upward search from the root
+  -- would miss the package's own node_modules.
+  local start = vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))
+
+  -- Returns the major version number (7, 5, ...) from a version string
+  -- like "7.0.1" or "Version 7.0.1". Returns nil if no number is found.
+  local function major(s)
+    return tonumber((s or ""):match("(%d+)%."))
+  end
+
+  -- Returns the major version of the `typescript` package inside one
+  -- node_modules dir, or nil if it is missing or unreadable.
+  -- Why: `.bin/tsc` exists for BOTH old TypeScript (5.x, JavaScript) and
+  -- TS 7+ (native Go). Only 7+ understands `--lsp`. Old tsc exits with
+  -- code 1 and prints its error to stdout, which Neovim reads as LSP
+  -- data and drops -- so lsp.log shows nothing. We must check first.
+  local function ts_major(nm)
+    local ok, lines = pcall(vim.fn.readfile, nm .. "/typescript/package.json")
+    if not ok or #lines == 0 then
+      return nil
+    end
+    local ok2, pkg = pcall(vim.json.decode, table.concat(lines, "\n"))
+    if not ok2 or type(pkg) ~= "table" then
+      return nil
+    end
+    return major(pkg.version)
+  end
+
+  -- Every node_modules going up from the file, nearest first.
+  -- limit = math.huge covers monorepos where deps are hoisted higher up.
+  local nm_dirs = vim.fs.find("node_modules", {
+    upward = true,
+    type = "directory",
+    path = start,
+    limit = math.huge,
+  })
+
+  -- Remember if we skipped an old tsc, so the error message can say why.
+  local skipped_old = nil
+
+  local bin
+  for _, nm in ipairs(nm_dirs) do
+    -- 1. @typescript/native-preview ships `tsgo`. It is always native,
+    --    so it wins with no version check.
+    local tsgo = nm .. "/.bin/tsgo"
+    if vim.uv.fs_stat(tsgo) then
+      bin = tsgo
+      break
+    end
+
+    -- 2. `tsc` only counts when the typescript package is 7 or newer.
+    local tsc = nm .. "/.bin/tsc"
+    if vim.uv.fs_stat(tsc) then
+      local v = ts_major(nm)
+      if v and v >= 7 then
+        bin = tsc
+        break
+      end
+      skipped_old = skipped_old
+        or (tsc .. " (TypeScript " .. (v or "unknown version") .. ")")
+    end
+  end
+
+  -- No usable local binary: fall back to a global one on PATH.
+  if not bin then
+    if vim.fn.executable("tsgo") == 1 then
+      -- Global tsgo is always native.
+      bin = "tsgo"
+    elseif vim.fn.executable("tsc") == 1 then
+      -- Global tsc may also be old 5.x. Read the version from its
+      -- package.json instead of running `tsc --version`, which would
+      -- block the editor while Node starts. A global install links
+      -- tsc to <node_modules>/typescript/bin/tsc.
+      local real = vim.uv.fs_realpath(vim.fn.exepath("tsc"))
+      local v = real
+        and ts_major(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(real))))
+      if v and v >= 7 then
+        bin = "tsc"
+      else
+        skipped_old = skipped_old
+          or ("global tsc (TypeScript " .. (v or "unknown version") .. ")")
+      end
+    end
+  end
+
+  if bin then
+    return bin
+  end
+  local msg = "tsgo: no TypeScript 7+ found upward from " .. start
+  if skipped_old then
+    msg = msg .. "; skipped old " .. skipped_old
+  end
+  return nil, msg .. ". Fix: npm install -D typescript@latest"
+end
 
 local servers = {
   -- Blood (built-in LSP shipped with the `blood` toolchain)
@@ -53,7 +170,28 @@ local servers = {
   gopls = {
     cmd = { "gopls" },
     filetypes = { "go", "gomod", "gowork" },
-    root_markers = { { "go.work", "go.mod" }, ".git" },
+    -- The same rules as nvim-lspconfig's gopls config: go.work before
+    -- go.mod, so all modules of a workspace share one server.
+    root_dir = function(bufnr, on_dir)
+      if go_libs == nil then
+        go_libs = {}
+        if vim.fn.executable("go") == 1 then
+          local res = vim
+            .system({ "go", "env", "GOROOT", "GOMODCACHE" }, { text = true })
+            :wait()
+          local dirs = vim.split(vim.trim(res.stdout or ""), "\n")
+          if res.code == 0 and #dirs == 2 then
+            go_libs = { vim.fs.joinpath(dirs[1], "src"), dirs[2] }
+          end
+        end
+      end
+      on_dir(
+        running_root("gopls", vim.api.nvim_buf_get_name(bufnr), go_libs)
+          or vim.fs.root(bufnr, "go.work")
+          or vim.fs.root(bufnr, "go.mod")
+          or vim.fs.root(bufnr, ".git")
+      )
+    end,
     settings = {
       gopls = {
         analyses = {
@@ -153,32 +291,57 @@ local servers = {
         end
       end
 
-      -- A file of the standard library (opened with gd, for example) goes
-      -- to the server that is already running for your project. Without
-      -- this, a second server would start for the library folder.
-      if odin_root then
-        for _, lib in ipairs({ "base", "core", "vendor" }) do
-          if vim.fs.relpath(vim.fs.joinpath(odin_root, lib), fname) then
-            local clients = vim.lsp.get_clients({ name = "ols" })
-            if #clients > 0 then
-              on_dir(clients[#clients].root_dir)
-              return
-            end
-          end
-        end
+      local libs = {}
+      for _, lib in ipairs(odin_root and { "base", "core", "vendor" } or {}) do
+        table.insert(libs, vim.fs.joinpath(odin_root, lib))
       end
 
       -- A project: the folder with ols.json or .git, else the file's own
       -- folder (an Odin package is one folder).
       on_dir(
-        vim.fs.root(bufnr, { "ols.json", ".git" }) or vim.fs.dirname(fname)
+        running_root("ols", fname, libs)
+          or vim.fs.root(bufnr, { "ols.json", ".git" })
+          or vim.fs.dirname(fname)
       )
     end,
   },
   rust_analyzer = {
     cmd = { "rust-analyzer" },
     filetypes = { "rust" },
-    root_markers = { "Cargo.toml", "rust-project.json", ".git" },
+    root_dir = function(bufnr, on_dir)
+      local fname = vim.api.nvim_buf_get_name(bufnr)
+      local rustup = vim.env.RUSTUP_HOME or vim.fn.expand("~/.rustup")
+      local cargo = vim.env.CARGO_HOME or vim.fn.expand("~/.cargo")
+      local running = running_root("rust_analyzer", fname, {
+        vim.fs.joinpath(rustup, "toolchains"),
+        vim.fs.joinpath(cargo, "registry", "src"),
+        vim.fs.joinpath(cargo, "git", "checkouts"),
+      })
+      if running then
+        on_dir(running)
+        return
+      end
+
+      local crate = vim.fs.root(bufnr, "Cargo.toml")
+      if not crate or vim.fn.executable("cargo") == 0 then
+        on_dir(crate or vim.fs.root(bufnr, { "rust-project.json", ".git" }))
+        return
+      end
+      -- Ask cargo for the workspace of this crate, so that all crates of a
+      -- workspace share one server. On an error (a broken Cargo.toml) use
+      -- the crate itself.
+      vim.system({
+        "cargo",
+        "locate-project",
+        "--workspace",
+        "--message-format=plain",
+      }, { cwd = crate, text = true }, function(res)
+        local manifest = res.code == 0 and vim.trim(res.stdout or "") or ""
+        vim.schedule(function()
+          on_dir(manifest ~= "" and vim.fs.dirname(manifest) or crate)
+        end)
+      end)
+    end,
     settings = {
       ["rust-analyzer"] = {
         -- Pass --all-features to cargo. (The old key cargo.allFeatures
@@ -196,121 +359,14 @@ local servers = {
   },
   -- TypeScript / JavaScript (TS 7 native Go-based LSP, invoked as `tsc --lsp`).
   tsgo = {
-    -- cmd as a function: resolve the workspace's OWN TypeScript at server
-    -- start, so each project uses the version it pins. When cmd is a
-    -- function it must start the RPC client itself via vim.lsp.rpc.start().
+    -- cmd as a function: each project uses the TypeScript that it pins
+    -- (root_dir below finds it). When cmd is a function it must start the
+    -- RPC client itself via vim.lsp.rpc.start().
     cmd = function(dispatchers, config)
-      -- Resolve from the file that started this client, not from the root:
-      -- in a monorepo the root can be the .git dir above the package, so
-      -- an upward search from the root would miss the package's own
-      -- node_modules. root_dir below records that buffer per root. The
-      -- current buffer is only a fallback.
-      local bufnr = tsgo_start_buf[config.root_dir]
-      if not (bufnr and vim.api.nvim_buf_is_valid(bufnr)) then
-        bufnr = 0
-      end
-      local bufname = vim.api.nvim_buf_get_name(bufnr)
-      local start = (bufname ~= "") and vim.fs.dirname(bufname) or vim.uv.cwd()
-
-      -- Returns the major version number (7, 5, ...) from a version string
-      -- like "7.0.1" or "Version 7.0.1". Returns nil if no number is found.
-      local function major(s)
-        return tonumber((s or ""):match("(%d+)%."))
-      end
-
-      -- Returns the major version of the `typescript` package inside one
-      -- node_modules dir, or nil if it is missing or unreadable.
-      -- Why: `.bin/tsc` exists for BOTH old TypeScript (5.x, JavaScript) and
-      -- TS 7+ (native Go). Only 7+ understands `--lsp`. Old tsc exits with
-      -- code 1 and prints its error to stdout, which Neovim reads as LSP
-      -- data and drops -- so lsp.log shows nothing. We must check first.
-      local function ts_major(nm)
-        local ok, lines =
-          pcall(vim.fn.readfile, nm .. "/typescript/package.json")
-        if not ok or #lines == 0 then
-          return nil
-        end
-        local ok2, pkg = pcall(vim.json.decode, table.concat(lines, "\n"))
-        if not ok2 or type(pkg) ~= "table" then
-          return nil
-        end
-        return major(pkg.version)
-      end
-
-      -- Every node_modules going up from the file, nearest first.
-      -- limit = math.huge covers monorepos where deps are hoisted higher up.
-      local nm_dirs = vim.fs.find("node_modules", {
-        upward = true,
-        type = "directory",
-        path = start,
-        limit = math.huge,
-      })
-
-      -- Remember if we skipped an old tsc, so the error message can say why.
-      local skipped_old = nil
-
-      local bin
-      for _, nm in ipairs(nm_dirs) do
-        -- 1. @typescript/native-preview ships `tsgo`. It is always native,
-        --    so it wins with no version check.
-        local tsgo = nm .. "/.bin/tsgo"
-        if vim.uv.fs_stat(tsgo) then
-          bin = tsgo
-          break
-        end
-
-        -- 2. `tsc` only counts when the typescript package is 7 or newer.
-        local tsc = nm .. "/.bin/tsc"
-        if vim.uv.fs_stat(tsc) then
-          local v = ts_major(nm)
-          if v and v >= 7 then
-            bin = tsc
-            break
-          end
-          skipped_old = skipped_old
-            or (tsc .. " (TypeScript " .. (v or "unknown version") .. ")")
-        end
-      end
-
-      -- No usable local binary: fall back to a global one on PATH.
-      if not bin then
-        if vim.fn.executable("tsgo") == 1 then
-          -- Global tsgo is always native.
-          bin = "tsgo"
-        elseif vim.fn.executable("tsc") == 1 then
-          -- Global tsc may also be old 5.x. Read the version from its
-          -- package.json instead of running `tsc --version`, which would
-          -- block the editor while Node starts. A global install links
-          -- tsc to <node_modules>/typescript/bin/tsc.
-          local real = vim.uv.fs_realpath(vim.fn.exepath("tsc"))
-          local v = real
-            and ts_major(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(real))))
-          if v and v >= 7 then
-            bin = "tsc"
-          else
-            skipped_old = skipped_old
-              or ("global tsc (TypeScript " .. (v or "unknown version") .. ")")
-          end
-        end
-      end
-
-      -- Neovim 0.13 does not start the client when cmd-as-function returns
-      -- nil, but it only writes that to the LSP log. error() is used so the
-      -- reason shows as a message.
-      if not bin then
-        local msg = "tsgo: no native tsgo or TypeScript 7+ tsc found "
-          .. "upward from "
-          .. start
-        if skipped_old then
-          msg = msg
-            .. "; skipped old "
-            .. skipped_old
-            .. ". Fix: npm install -D typescript@latest (7+)"
-        end
-        error(msg)
-      end
-
-      return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, dispatchers)
+      return vim.lsp.rpc.start(
+        { tsgo_bin[config.root_dir], "--lsp", "--stdio" },
+        dispatchers
+      )
     end,
 
     filetypes = {
@@ -336,10 +392,24 @@ local servers = {
       })
       -- Only start when we have a real root. If nil, we don't call on_dir, so
       -- the server does not attach for this buffer instead of crashing.
-      if root then
-        tsgo_start_buf[root] = bufnr
-        on_dir(root)
+      if not root then
+        return
       end
+      -- No usable TypeScript: do not start, and say why one time for each
+      -- project, not for each file. The next file that you open looks again,
+      -- so the server starts after an `npm install`.
+      if not tsgo_bin[root] then
+        local bin, reason = find_tsgo(bufnr)
+        if not bin then
+          if not tsgo_warned[root] then
+            tsgo_warned[root] = true
+            vim.notify(reason, vim.log.levels.WARN)
+          end
+          return
+        end
+        tsgo_bin[root] = bin
+      end
+      on_dir(root)
     end,
 
     -- Belt-and-suspenders: never let Neovim launch tsgo root-less even if the
@@ -482,7 +552,7 @@ local function on_lsp_attach(args)
     -- nowait "gr" above makes unreachable). gopls offers lenses.
     { "n", "<leader>cl", vim.lsp.codelens.run, "[LSP] Run code lens" },
     {
-      { "n", "v" },
+      { "n", "x" },
       "<leader>ca",
       vim.lsp.buf.code_action,
       "[LSP] Code actions",

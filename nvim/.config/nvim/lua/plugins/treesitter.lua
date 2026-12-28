@@ -52,15 +52,16 @@ vim.api.nvim_create_autocmd("User", {
 -- buffer, now and when the buffer enters a window later. foldlevel 99: all
 -- folds are open until you close one (zc, zM).
 --
--- They are set one time for each buffer in each window: when the
--- Tree-sitter folds are on already, the window is done. After that the window
--- keeps its own fold state, so the folds you closed stay closed when you go
--- to a different buffer and come back, and in a new window from :split or
--- :tab split. (A reload with :e keeps 'foldlevel', so zM stays, but Neovim
--- opens a fold that was closed with zc.)
+-- They are set one time for each buffer in each window: 'foldexpr' is then
+-- the Tree-sitter one. After that the window keeps its own fold state, so
+-- the folds you closed stay closed when you go to a different buffer and
+-- come back, and in a new window from :split or :tab split. (A reload with
+-- :e keeps 'foldlevel', so zM stays, but Neovim opens a fold that was
+-- closed with zc.) A 'foldmethod' that you or a modeline set also stays.
 --
 -- A diff window is left alone: it uses foldmethod=diff to hide the text
--- that did not change. The folds are set after diff mode goes off.
+-- that did not change. It is marked with w:ts_folds_pending, and the folds
+-- are set after diff mode goes off.
 --
 -- A buffer with more lines than this gets no folds. Neovim computes the
 -- folds of the whole buffer when the file opens, and that blocks the
@@ -68,15 +69,20 @@ vim.api.nvim_create_autocmd("User", {
 local max_fold_lines = 10000
 local ts_foldexpr = "v:lua.vim.treesitter.foldexpr()"
 
--- Both options, because Neovim's own ftplugin for Lua sets only
--- 'foldexpr'.
-local function has_folds(win)
-  return vim.wo[win].foldmethod == "expr"
-    and vim.wo[win].foldexpr == ts_foldexpr
-end
-
-local function set_folds(win)
-  if vim.wo[win].diff or has_folds(win) then
+-- force: set the folds also when 'foldexpr' is the Tree-sitter one already.
+-- That is needed when the buffer loads: Neovim's own ftplugin for Lua sets
+-- 'foldexpr', but not 'foldmethod'.
+local function set_folds(win, force)
+  if vim.wo[win].diff then
+    vim.w[win].ts_folds_pending = true
+    return
+  end
+  vim.w[win].ts_folds_pending = nil
+  -- "manual" is Neovim's default: nobody chose a different method.
+  if vim.wo[win].foldmethod ~= "manual" then
+    return
+  end
+  if vim.wo[win].foldexpr == ts_foldexpr and not force then
     return
   end
   vim.wo[win][0].foldmethod = "expr"
@@ -87,8 +93,11 @@ end
 -- The opposite, for a buffer that is now above the line limit (a file
 -- that became larger on disk and was loaded again).
 local function clear_folds(win)
-  if has_folds(win) then
+  if
+    vim.wo[win].foldmethod == "expr" and vim.wo[win].foldexpr == ts_foldexpr
+  then
     vim.wo[win][0].foldmethod = "manual"
+    vim.wo[win][0].foldexpr = "0"
   end
 end
 
@@ -109,7 +118,7 @@ vim.api.nvim_create_autocmd("FileType", {
     if folds then
       vim.b[args.buf].ts_folds = true
       for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-        set_folds(win)
+        set_folds(win, true)
       end
     elseif vim.b[args.buf].ts_folds then
       vim.b[args.buf].ts_folds = nil
@@ -134,15 +143,15 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 -- off", so look at the windows of the tab page when the diff changes
 -- (DiffUpdated, which :diffoff! sends) and when the cursor enters a
 -- window. Scheduled: :diffoff puts the old fold options back after it
--- resets 'diff'. set_folds does nothing for a window that is done.
+-- resets 'diff'.
 vim.api.nvim_create_autocmd({ "DiffUpdated", "WinEnter" }, {
   group = vim.api.nvim_create_augroup("TreesitterFoldsDiff", { clear = true }),
   callback = function()
     vim.schedule(function()
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
         local buf = vim.api.nvim_win_get_buf(win)
-        if vim.b[buf].ts_folds then
-          set_folds(win)
+        if vim.w[win].ts_folds_pending and vim.b[buf].ts_folds then
+          set_folds(win, true)
         end
       end
     end)

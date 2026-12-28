@@ -26,15 +26,18 @@ require("conform").setup({
   -- What actually happens (from conform's source, not guessed): on
   -- BufWritePost conform formats the buffer async, then re-saves it itself
   -- via vim.cmd.update(), guarded by b:conform_applying_formatting so the
-  -- hook doesn't recurse. Net effect: disk always ends up formatted; the
-  -- only cost is a sub-second window where the just-written file is
-  -- unformatted. If some external watcher (a test runner on save) reacts
-  -- to that intermediate write, switch back to format_on_save -- that is
-  -- the one real downside of this mode.
+  -- hook doesn't recurse. Net effect: disk ends up formatted, after a short
+  -- window where the just-written file is unformatted. One exception: when
+  -- you change the text while the formatter runs, conform drops the result,
+  -- and the next save formats the file. If some external watcher (a test
+  -- runner on save) reacts to that intermediate write, switch back to
+  -- format_on_save -- that is the one real downside of this mode.
   --
   -- Returning a table turns the mode on for this save; the options come
-  -- from default_format_opts above. No timeout_ms: conform's docs say it has
-  -- no effect on async formatting.
+  -- from default_format_opts above. timeout_ms does not limit the formatter
+  -- here (it is async). It is the time that Neovim waits for the formatter
+  -- when you quit (:wq). conform's default is 1 second, and a slower
+  -- formatter would leave the file unformatted.
   --
   -- Returning nothing skips the format. That is done when the save did not
   -- go to the buffer's own file, for example `:w other.go`, or a buffer
@@ -51,7 +54,7 @@ require("conform").setup({
     if (real(written) or written) ~= (real(own) or own) then
       return nil
     end
-    return {}
+    return { timeout_ms = 10000 }
   end,
 })
 

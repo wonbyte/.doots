@@ -61,7 +61,8 @@ find_conflicts() {
         done
 
         if [[ -L "$target" ]]; then
-            # An old link into this repo is left for Stow, which replaces it.
+            # An old link into this repo is left for Stow. The dry run below
+            # stops the script if Stow cannot replace it.
             [[ "$(readlink -m -- "$target")" == "$(pwd -P)"/* ]] && continue
             fail "$target is a link to a different place." \
                 "Remove the link, then run this script again."
@@ -73,9 +74,24 @@ find_conflicts() {
     done < <(find "$folder" \( -type f -o -type l \) -print0)
 }
 
+present=()
 for folder in "${folders[@]}"; do
-    [[ -d "$folder" ]] && find_conflicts "$folder"
+    if [[ ! -d "$folder" ]]; then
+        echo "Warning: '$folder' not found in $DOTFILES. Skipping." >&2
+        continue
+    fi
+    present+=("$folder")
+    find_conflicts "$folder"
 done
+
+# Let Stow check the same thing with a dry run (-n). It refuses links that
+# it did not make, for example an absolute link into this repo. --adopt only
+# tells the dry run that the regular files found above are not a problem.
+if ! out="$(stow -n --adopt -S -t "$HOME" "${present[@]}" 2>&1)"; then
+    echo "$out" >&2
+    fail "Stow cannot replace the files or links above." \
+        "Move them away, then run this script again."
+fi
 
 stamp="$(date +%Y%m%d%H%M%S)"
 for target in "${conflicts[@]}"; do
@@ -83,14 +99,7 @@ for target in "${conflicts[@]}"; do
     echo "Moved existing file $target to ${target}.bak.${stamp}"
 done
 
-for folder in "${folders[@]}"; do
-    if [[ ! -d "$folder" ]]; then
-        echo "Warning: '$folder' not found in $DOTFILES. Skipping." >&2
-        continue
-    fi
-
-    # -R (restow) = unstow then stow, which also prunes stale links.
-    stow -R -t "$HOME" "$folder"
-done
+# -R (restow) = unstow then stow, which also prunes stale links.
+stow -R -t "$HOME" "${present[@]}"
 
 echo "Stow operations completed successfully."

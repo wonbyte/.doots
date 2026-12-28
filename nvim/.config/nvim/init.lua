@@ -55,6 +55,9 @@ local pack_hooks = {
   -- arguments re-fetches only the ones whose on-disk revision is out of date
   -- (no-op when current). "install" is skipped on purpose: the first-install
   -- case is covered by ts.install() in plugins/treesitter.lua.
+  --
+  -- Blood is not updated here: its entry in plugins/treesitter.lua has no
+  -- revision. Update that parser with :TSInstall! blood
   ["nvim-treesitter"] = function(ev)
     if ev.data.kind == "update" then
       -- Only packadd if the plugin is not already loaded in this session.
