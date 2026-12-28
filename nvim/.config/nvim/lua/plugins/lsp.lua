@@ -176,14 +176,27 @@ local servers = {
   gopls = {
     cmd = { "gopls" },
     filetypes = { "go", "gomod", "gowork" },
-    -- The server watches files itself (fileWatcher below), so Neovim does
-    -- not. In a go.work project gopls asks for a watch on the "vendor"
-    -- folder also when there is none, and Neovim then shows an error:
-    -- "Couldn't watch .../vendor".
-    capabilities = {
-      workspace = {
-        didChangeWatchedFiles = { dynamicRegistration = false },
-      },
+    -- In a go.work project gopls asks Neovim to watch the "vendor" folder
+    -- of the workspace also when there is none, and Neovim then shows an
+    -- error: "Couldn't watch .../vendor". So a watch on a folder that does
+    -- not exist is left out of the request.
+    handlers = {
+      ["client/registerCapability"] = function(err, params, ctx)
+        for _, reg in ipairs(params.registrations or {}) do
+          local watchers = reg.method == "workspace/didChangeWatchedFiles"
+            and vim.tbl_get(reg, "registerOptions", "watchers")
+          if watchers then
+            reg.registerOptions.watchers = vim.tbl_filter(function(watcher)
+              local glob = watcher.globPattern
+              local base = type(glob) == "table" and glob.baseUri
+              -- baseUri is a URI, or a workspace folder ({ uri, name }).
+              base = type(base) == "table" and base.uri or base
+              return not base or vim.fn.isdirectory(vim.uri_to_fname(base)) == 1
+            end, watchers)
+          end
+        end
+        return vim.lsp.handlers["client/registerCapability"](err, params, ctx)
+      end,
     },
     -- The same rules as nvim-lspconfig's gopls config: go.work before
     -- go.mod, so all modules of a workspace share one server.
@@ -226,10 +239,6 @@ local servers = {
           shadow = true,
         },
         staticcheck = true,
-        -- Experimental in gopls. If a new version removes it, delete this
-        -- line and `capabilities` above, or gopls does not see changes made
-        -- outside Neovim.
-        fileWatcher = "fsnotify",
         -- gofumpt is a stricter superset of gofmt. Left false so gopls
         -- diagnostics match conform's goimports output (gofmt style).
         gofumpt = false,

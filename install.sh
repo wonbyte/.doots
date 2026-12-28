@@ -6,8 +6,9 @@ folders=(bin fish nvim starship tmux)
 
 # Always the repo that this script is in. $DOTFILES from the environment is
 # not used: config.fish sets it to ~/.doots, so the script in a different
-# clone would link the files of ~/.doots.
-DOTFILES="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+# clone would link the files of ~/.doots. readlink -f: the script also
+# works when it is started through a link to it.
+DOTFILES="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd -P)"
 
 command -v stow >/dev/null || {
     echo "Error: GNU Stow is not installed." >&2
