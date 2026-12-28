@@ -106,13 +106,16 @@ main() {
     [[ -n "$name" ]] || die "no free session name for $selected"
 
     if [[ -z "$found" ]]; then
-        # "##" is one "#" (see die).
-        tmux new-session -d -s "$name" -c "${selected//\#/##}"
+        # The session starts in the current directory of this command. -c is
+        # not used: tmux reads "#" in its value as the start of a format.
+        (cd -- "$selected" && tmux new-session -d -s "$name") \
+            || die "tmux cannot make the session $name"
     fi
     if [[ -z "${TMUX:-}" ]]; then
         exec tmux attach-session -t "=$name"
     fi
-    tmux switch-client -t "=$name"
+    # ":" at the end: without it tmux reads a name with "%" as a pane.
+    tmux switch-client -t "=$name:" || die "tmux cannot go to $name"
 }
 
 main "$@"

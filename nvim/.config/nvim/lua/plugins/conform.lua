@@ -47,7 +47,12 @@ require("conform").setup({
   -- traceback. <afile> is the file that was just written; this function
   -- runs inside the BufWritePost autocmd, so it is set. Real paths are
   -- compared so that a symlink in one of the two names does not matter.
+  --
+  -- A binary file (nvim -b) is never formatted.
   format_after_save = function(bufnr)
+    if vim.bo[bufnr].binary then
+      return nil
+    end
     local own = vim.api.nvim_buf_get_name(bufnr)
     local written = vim.fn.fnamemodify(vim.fn.expand("<afile>"), ":p")
     local real = vim.uv.fs_realpath

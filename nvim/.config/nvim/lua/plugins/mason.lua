@@ -53,7 +53,16 @@ if #missing > 0 then
       local ok, pkg = pcall(registry.get_package, name)
       if ok and not pkg:is_installed() then
         vim.notify("mason: installing " .. name, vim.log.levels.INFO)
-        pkg:install()
+        pkg:install({}, function(installed)
+          if not installed then
+            vim.schedule(function()
+              vim.notify(
+                "mason: cannot install " .. name .. ". See :MasonLog",
+                vim.log.levels.ERROR
+              )
+            end)
+          end
+        end)
       end
     end
   end)

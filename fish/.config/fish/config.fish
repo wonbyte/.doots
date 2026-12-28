@@ -13,7 +13,10 @@ set -gx VISUAL nvim
 set -g fish_greeting ""
 
 # PATH. fish_add_path skips dirs that do not exist, so no guard is needed.
-fish_add_path -g $HOME/.local/bin $HOME/.blood/bin $HOME/.cargo/bin $GOPATH/bin /usr/local/go/bin /opt/nvim/bin
+# -P changes $PATH itself and leaves dirs that are in it already where they
+# are. Without it, a fish inside an active virtualenv or direnv project puts
+# these dirs in front again, and the global tools win.
+fish_add_path -P $HOME/.local/bin $HOME/.blood/bin $HOME/.cargo/bin $GOPATH/bin /usr/local/go/bin /opt/nvim/bin
 
 # Aliases (abbr in fish)
 abbr -a clr clear

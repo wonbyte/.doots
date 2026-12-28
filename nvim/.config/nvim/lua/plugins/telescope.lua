@@ -154,7 +154,10 @@ keymap(
 -- Git -- <leader>g prefix
 keymap("n", "<leader>gb", builtin.git_branches, { desc = "Git branches" })
 keymap("n", "<leader>gc", builtin.git_commits, { desc = "Git commits" })
-keymap("n", "<leader>gs", builtin.git_status, { desc = "Git status" })
+keymap("n", "<leader>gs", function()
+  -- Show each changed file, also one in build/ or dist/.
+  builtin.git_status({ file_ignore_patterns = {} })
+end, { desc = "Git status" })
 
 -- Search -- <leader>s prefix (grep_string is a search operation, not git)
 keymap(

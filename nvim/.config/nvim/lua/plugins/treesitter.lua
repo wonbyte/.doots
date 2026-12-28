@@ -40,13 +40,14 @@ vim.api.nvim_create_autocmd("User", {
 -- 1) Enable highlighting, indentation, and folding per buffer.
 --
 -- vim.treesitter.start() errors if no parser exists for the buffer's
--- language, so it is wrapped in pcall. indentexpr is only set when Tree-sitter
--- actually started, leaving the filetype's default indent in place otherwise.
+-- language, so it is wrapped in pcall.
 --
--- It is also only set when the language has an "indents" query. Some
--- parsers ship none (dockerfile, vim, ...); for those the Tree-sitter
--- indentexpr gives no indent at all, so keep the filetype's own indent
--- (for example Neovim's indent/vim.vim).
+-- Indent: Neovim's own indent script for the language is used when there is
+-- one (Go, Rust, TypeScript, shell, YAML, ...). While you type, the code is
+-- not complete, and the Tree-sitter indent is then often wrong: the body of
+-- a Go "case", of a fish "if", or the next key in YAML. The Tree-sitter
+-- indent is only for a language that has an "indents" query and no script
+-- (proto, toml, ...).
 --
 -- Folds are window options, so they are set in each window that shows the
 -- buffer, now and when the buffer enters a window later. foldlevel 99: all
@@ -108,7 +109,11 @@ vim.api.nvim_create_autocmd("FileType", {
       return
     end
     local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
-    if lang and vim.treesitter.query.get(lang, "indents") then
+    if
+      vim.bo[args.buf].indentexpr == ""
+      and lang
+      and vim.treesitter.query.get(lang, "indents")
+    then
       vim.bo[args.buf].indentexpr =
         "v:lua.require'nvim-treesitter'.indentexpr()"
     end
@@ -190,7 +195,7 @@ local ensure_installed = {
   "markdown_inline",
   "odin",
   "proto",
-  -- Used by :InspectTree / :EditQuery and the queries in after/queries/.
+  -- Used by :InspectTree / :EditQuery and the queries in queries/blood/.
   "query",
   -- Highlights regex literals embedded in other languages.
   "regex",

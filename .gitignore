@@ -4,6 +4,7 @@
 # example nvm.fish) and fish's own state. (When fish started before, the
 # directory exists and Stow links only config.fish.)
 fisher.fish
+fisher_records
 fish_plugins
 fish_variables
 fish/.config/fish/completions/

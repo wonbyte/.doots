@@ -67,13 +67,17 @@ keymap({ "n", "i" }, "<F1>", "<Nop>", { desc = "Disable F1" })
 -- Source current file.
 keymap("n", "<leader>so", "<cmd>source %<CR>", { desc = "Source current file" })
 
--- Test Files
-keymap(
-  "n",
-  "<leader>t",
-  "<cmd>PlenaryBustedFile %<CR>",
-  { desc = "Run Plenary tests" }
-)
+-- Test Files. Plenary draws its own border around the result window, so
+-- 'winborder' (settings.lua) is off while that window opens.
+keymap("n", "<leader>t", function()
+  local border = vim.o.winborder
+  vim.o.winborder = ""
+  local ok, err = pcall(vim.cmd.PlenaryBustedFile, "%")
+  vim.o.winborder = border
+  if not ok then
+    vim.notify(tostring(err), vim.log.levels.ERROR)
+  end
+end, { desc = "Run Plenary tests" })
 
 -- Line diagnostics float.
 keymap(
