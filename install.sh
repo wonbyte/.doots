@@ -56,13 +56,15 @@ find_conflicts() {
             rest="${rest#*/}"
             [[ -L "$dir" ]] && fail "$dir is a link to a different place." \
                 "Remove the link, then run this script again."
+            [[ -e "$dir" && ! -d "$dir" ]] && fail "$dir is not a directory." \
+                "Move it away, then run this script again."
         done
 
         if [[ -L "$target" ]]; then
-            # A link that goes nowhere is left for Stow.
-            [[ -e "$target" ]] && fail "$target is a link to a different" \
-                "place. Remove the link, then run this script again."
-            continue
+            # An old link into this repo is left for Stow, which replaces it.
+            [[ "$(readlink -m -- "$target")" == "$(pwd -P)"/* ]] && continue
+            fail "$target is a link to a different place." \
+                "Remove the link, then run this script again."
         fi
         [[ -e "$target" ]] || continue
         [[ -d "$target" ]] && fail "$target is a directory. Move it away," \

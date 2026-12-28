@@ -32,10 +32,11 @@ autocmd("BufWritePre", {
     -- would silently change rendered output.
     -- Diff: trailing whitespace on a line is part of the patch. Without it
     -- the patch does not apply (a .patch file, or the hunk editor of
-    -- `git add -p`).
+    -- `git add -p`). "gitsendemail" is a patch from `git format-patch`,
+    -- "dep3patch" is one in debian/patches/.
     -- TSV: a tab at the end of a line is an empty last field.
-    local ft = vim.bo[args.buf].filetype
-    if ft == "markdown" or ft == "diff" or ft == "tsv" then
+    local keep = { "markdown", "diff", "gitsendemail", "dep3patch", "tsv" }
+    if vim.list_contains(keep, vim.bo[args.buf].filetype) then
       return
     end
 

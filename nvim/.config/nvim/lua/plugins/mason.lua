@@ -15,8 +15,8 @@ require("mason").setup()
 -- Formatters live here too: conform.lua calls them by name, and if one is
 -- missing conform has nothing to run (it shows one warning for the
 -- filetype), and the whitespace-trim fallback in aucommands.lua takes
--- over. rustfmt is the
--- exception -- it comes from rustup so it always matches the toolchain.
+-- over. rustfmt is the exception -- it comes from rustup so it always
+-- matches the toolchain.
 -- prettier is not here either: it is installed per project with npm, and
 -- conform runs the copy in the project's node_modules.
 local ensure_installed = {

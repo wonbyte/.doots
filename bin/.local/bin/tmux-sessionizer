@@ -71,16 +71,17 @@ main() {
     name="$(session_name "$(basename "$selected")")"
 
     # Two projects can have the same last part (~/code/api and
-    # ~/work/api). If the session with this name is for a different
-    # directory, put the parent directory in the name: work_api.
+    # ~/work/api). While the session with this name is for a different
+    # directory, put the next parent directory in the name: work_api.
     # "=" forces an exact name match (no prefix matching).
-    local existing
-    if tmux has-session -t "=$name" 2>/dev/null; then
-        existing="$(tmux display-message -p -t "=$name:" '#{session_path}')"
-        if [[ "$existing" != "$selected" ]]; then
-            name="$(session_name "$(basename "$(dirname "$selected")")")_$name"
-        fi
-    fi
+    local parent="$selected"
+    while tmux has-session -t "=$name" 2>/dev/null \
+        && [[ "$(tmux display-message -p -t "=$name:" '#{session_path}')" \
+            != "$selected" ]]; do
+        parent="$(dirname "$parent")"
+        [[ "$parent" == / ]] && die "a different session has the name $name"
+        name="$(session_name "$(basename "$parent")")_$name"
+    done
 
     if [[ -z "${TMUX:-}" ]]; then
         exec tmux new-session -A -s "$name" -c "$selected"
