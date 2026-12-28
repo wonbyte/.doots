@@ -55,15 +55,19 @@ vim.api.nvim_create_autocmd("User", {
 -- They are set one time for each buffer in each window (w:ts_folds holds
 -- the buffers that are done). After that the window keeps its own fold
 -- state, so the folds you closed stay closed when you go to a different
--- buffer and come back, or reload the file.
+-- buffer and come back. A new window from :split gets a copy of
+-- w:ts_folds, the same as it gets a copy of the fold options. (A reload
+-- with :e keeps 'foldlevel', so zM stays, but Neovim opens a fold that
+-- was closed with zc.)
 --
 -- A diff window is left alone: it uses foldmethod=diff to hide the text
--- that did not change.
+-- that did not change. The folds are set after diff mode goes off.
 --
 -- A buffer with more lines than this gets no folds. Neovim computes the
 -- folds of the whole buffer when the file opens, and that blocks the
 -- editor (0.4 seconds at 40 000 lines, 2.7 seconds at 400 000 lines).
 local max_fold_lines = 10000
+local ts_foldexpr = "v:lua.vim.treesitter.foldexpr()"
 
 local function set_folds(win, buf)
   if vim.wo[win].diff then
@@ -77,8 +81,19 @@ local function set_folds(win, buf)
   done[key] = true
   vim.w[win].ts_folds = done
   vim.wo[win][0].foldmethod = "expr"
-  vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+  vim.wo[win][0].foldexpr = ts_foldexpr
   vim.wo[win][0].foldlevel = 99
+end
+
+-- The opposite, for a buffer that is now above the line limit (a file
+-- that became larger on disk and was loaded again).
+local function clear_folds(win, buf)
+  local done = vim.w[win].ts_folds or {}
+  done[tostring(buf)] = nil
+  vim.w[win].ts_folds = done
+  if vim.wo[win].foldexpr == ts_foldexpr and not vim.wo[win].diff then
+    vim.wo[win][0].foldmethod = "manual"
+  end
 end
 
 vim.api.nvim_create_autocmd("FileType", {
@@ -92,14 +107,18 @@ vim.api.nvim_create_autocmd("FileType", {
       vim.bo[args.buf].indentexpr =
         "v:lua.require'nvim-treesitter'.indentexpr()"
     end
-    if
-      lang
+    local folds = lang
       and vim.treesitter.query.get(lang, "folds")
       and vim.api.nvim_buf_line_count(args.buf) <= max_fold_lines
-    then
+    if folds then
       vim.b[args.buf].ts_folds = true
       for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
         set_folds(win, args.buf)
+      end
+    elseif vim.b[args.buf].ts_folds then
+      vim.b[args.buf].ts_folds = nil
+      for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+        clear_folds(win, args.buf)
       end
     end
   end,
@@ -114,56 +133,37 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
   end,
 })
 
--- 2) Install missing parsers.
---
--- Check against get_installed("parsers") first so normal startups skip
--- install(), which would otherwise reload the full parser registry and
--- re-fire TSUpdate. "parsers" only: a language that has queries but no
--- compiled parser is not installed.
-local ensure_installed = {
-  "bash",
-  "blood",
-  "css",
-  "diff",
-  "dockerfile",
-  "fish",
-  "gitcommit",
-  "go",
-  "gomod",
-  "gosum",
-  "gowork",
-  "graphql",
-  "html",
-  "javascript",
-  "jsdoc",
-  "json",
-  "lua",
-  "luadoc",
-  "markdown",
-  -- Inline markdown (code spans, links, emphasis). Without it the markdown
-  -- parser only highlights block-level structure.
-  "markdown_inline",
-  "odin",
-  "proto",
-  -- Used by :InspectTree / :EditQuery and the queries in after/queries/.
-  "query",
-  -- Highlights regex literals embedded in other languages.
-  "regex",
-  "rust",
-  "sql",
-  "toml",
-  "tsx",
-  "typescript",
-  "vim",
-  "vimdoc",
-  "yaml",
-}
+local folds_group =
+  vim.api.nvim_create_augroup("TreesitterFoldWindows", { clear = true })
 
-local installed = ts.get_installed("parsers")
-local missing = vim.tbl_filter(function(lang)
-  return not vim.list_contains(installed, lang)
-end, ensure_installed)
+-- :split copies the fold options and the fold state to the new window.
+-- Copy w:ts_folds too, so the folds there are not set a second time.
+vim.api.nvim_create_autocmd("WinNew", {
+  group = folds_group,
+  callback = function()
+    local prev = vim.fn.win_getid(vim.fn.winnr("#"))
+    if prev ~= 0 and prev ~= vim.api.nvim_get_current_win() then
+      vim.w.ts_folds = vim.w[prev].ts_folds
+    end
+  end,
+})
 
-if #missing > 0 then
-  ts.install(missing)
-end
+-- Diff mode goes off (:diffoff). A window that was in diff mode when its
+-- buffer loaded has no folds yet. Neovim has no event for "diff mode is
+-- off", so look at the windows of the tab page when the diff changes
+-- (DiffUpdated, which :diffoff! sends) and when the cursor enters a
+-- window. Scheduled: :diffoff puts the old fold options back after it
+-- resets 'diff'. set_folds does nothing for a window that is done.
+vim.api.nvim_create_autocmd({ "DiffUpdated", "WinEnter" }, {
+  group = folds_group,
+  callback = function()
+    vim.schedule(function()
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        if vim.b[buf].ts_folds then
+          set_folds(win, buf)
+        end
+      end
+    end)
+  end,
+})

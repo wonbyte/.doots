@@ -1,6 +1,8 @@
-# fish. Stow links ~/.config/fish to this folder as a whole, so everything
-# that fish and its plugin manager (fisher) write there lands in the repo:
-# plugin files (for example nvm.fish) and fish's own state.
+# fish. When ~/.config/fish does not exist before install.sh runs, Stow
+# links it to this folder as a whole. Then everything that fish and its
+# plugin manager (fisher) write there lands in the repo: plugin files (for
+# example nvm.fish) and fish's own state. (When fish started before, the
+# directory exists and Stow links only config.fish.)
 fisher.fish
 fish_plugins
 fish_variables

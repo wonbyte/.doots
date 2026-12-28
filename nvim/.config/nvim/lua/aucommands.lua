@@ -33,8 +33,9 @@ autocmd("BufWritePre", {
     -- Diff: trailing whitespace on a line is part of the patch. Without it
     -- the patch does not apply (a .patch file, or the hunk editor of
     -- `git add -p`).
+    -- TSV: a tab at the end of a line is an empty last field.
     local ft = vim.bo[args.buf].filetype
-    if ft == "markdown" or ft == "diff" then
+    if ft == "markdown" or ft == "diff" or ft == "tsv" then
       return
     end
 

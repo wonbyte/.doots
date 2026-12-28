@@ -24,32 +24,68 @@ cd "$DOTFILES"
 
 # Stow stops when a regular file is already at the place of a link. fish
 # makes ~/.config/fish/config.fish the first time it starts, so this is
-# the usual state on a new machine. Move such a file to a backup name.
-# A link is left for Stow: it knows which links are its own.
-backup_conflicts() {
-    local folder="$1" src target backup
+# the usual state on a new machine. Such a file is moved to a backup name.
+#
+# First find all these files and change nothing. If there is a conflict
+# that a backup cannot solve, stop here: no file is moved, and no link is
+# made.
+home="${HOME%/}"
+conflicts=()
+
+fail() {
+    echo "Error: $*" >&2
+    echo "Nothing was changed." >&2
+    exit 1
+}
+
+find_conflicts() {
+    local folder="$1" src rel target dir rest
     while IFS= read -r -d '' src; do
-        target="${HOME}/${src#"$folder"/}"
-        [[ -e "$target" && ! -L "$target" ]] || continue
-        # Same file: it is reached through a directory link from Stow.
+        rel="${src#"$folder"/}"
+        target="${home}/${rel}"
+
+        # Our file is there already, through a link from Stow.
         [[ "$target" -ef "$src" ]] && continue
-        if [[ -d "$target" ]]; then
-            echo "Error: $target is a directory. Move it away first." >&2
-            exit 1
+
+        # A directory on the way that is a link goes to a different place
+        # (an older dotfiles repo, for example). Do not move files there.
+        dir="$home"
+        rest="$rel"
+        while [[ "$rest" == */* ]]; do
+            dir+="/${rest%%/*}"
+            rest="${rest#*/}"
+            [[ -L "$dir" ]] && fail "$dir is a link to a different place." \
+                "Remove the link, then run this script again."
+        done
+
+        if [[ -L "$target" ]]; then
+            # A link that goes nowhere is left for Stow.
+            [[ -e "$target" ]] && fail "$target is a link to a different" \
+                "place. Remove the link, then run this script again."
+            continue
         fi
-        backup="${target}.bak.$(date +%Y%m%d%H%M%S)"
-        mv -- "$target" "$backup"
-        echo "Moved existing file $target to $backup"
+        [[ -e "$target" ]] || continue
+        [[ -d "$target" ]] && fail "$target is a directory. Move it away," \
+            "then run this script again."
+        conflicts+=("$target")
     done < <(find "$folder" \( -type f -o -type l \) -print0)
 }
+
+for folder in "${folders[@]}"; do
+    [[ -d "$folder" ]] && find_conflicts "$folder"
+done
+
+stamp="$(date +%Y%m%d%H%M%S)"
+for target in "${conflicts[@]}"; do
+    mv -- "$target" "${target}.bak.${stamp}"
+    echo "Moved existing file $target to ${target}.bak.${stamp}"
+done
 
 for folder in "${folders[@]}"; do
     if [[ ! -d "$folder" ]]; then
         echo "Warning: '$folder' not found in $DOTFILES. Skipping." >&2
         continue
     fi
-
-    backup_conflicts "$folder"
 
     # -R (restow) = unstow then stow, which also prunes stale links.
     stow -R -t "$HOME" "$folder"

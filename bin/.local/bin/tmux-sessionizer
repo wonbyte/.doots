@@ -25,9 +25,7 @@ resolve_directory_arg() {
     [[ "$arg" == /* ]] || arg="./$arg"
 
     if [[ -d "$arg" ]]; then
-        # Make the path absolute: the session name comes from its last
-        # part, and "." or ".." would give the name "_" or "__".
-        (CDPATH='' cd -- "$arg" && pwd)
+        printf '%s\n' "$arg"
     elif [[ -d "$CODE_DIR/$1" ]]; then
         printf '%s\n' "$CODE_DIR/$1"
     else
@@ -50,6 +48,13 @@ select_directory() {
     fi
 }
 
+# tmux session names cannot contain "." or ":".
+# '\\' is tr's escape for one backslash, not a quote (SC1003).
+session_name() {
+    # shellcheck disable=SC1003
+    printf '%s' "$1" | tr ' .:/\\' '_____'
+}
+
 main() {
     command -v tmux >/dev/null || die "tmux is not installed"
 
@@ -57,17 +62,30 @@ main() {
     selected="$(select_directory "$@")"
     [[ -z "$selected" ]] && exit 0
 
-    # tmux session names cannot contain "." or ":".
-    # '\\' is tr's escape for one backslash, not a quote (SC1003).
+    # Make the path absolute and plain. The session name comes from its
+    # last part ("." or ".." would give the name "_" or "__"), and the
+    # path is compared with the path of a session below.
+    selected="$(CDPATH='' cd -- "$selected" && pwd)"
+
     local name
-    # shellcheck disable=SC1003
-    name="$(basename "$selected" | tr ' .:/\\' '_____')"
+    name="$(session_name "$(basename "$selected")")"
+
+    # Two projects can have the same last part (~/code/api and
+    # ~/work/api). If the session with this name is for a different
+    # directory, put the parent directory in the name: work_api.
+    # "=" forces an exact name match (no prefix matching).
+    local existing
+    if tmux has-session -t "=$name" 2>/dev/null; then
+        existing="$(tmux display-message -p -t "=$name:" '#{session_path}')"
+        if [[ "$existing" != "$selected" ]]; then
+            name="$(session_name "$(basename "$(dirname "$selected")")")_$name"
+        fi
+    fi
 
     if [[ -z "${TMUX:-}" ]]; then
         exec tmux new-session -A -s "$name" -c "$selected"
     fi
 
-    # "=" forces an exact name match (no prefix matching).
     if ! tmux has-session -t "=$name" 2>/dev/null; then
         tmux new-session -d -s "$name" -c "$selected"
     fi
