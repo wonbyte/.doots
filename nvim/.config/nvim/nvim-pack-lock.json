@@ -34,7 +34,7 @@
       "src": "https://github.com/windwp/nvim-autopairs"
     },
     "nvim-treesitter": {
-      "rev": "8ba77e79d8d734ac2184bfee0aaff397d3eb7f49",
+      "rev": "d86b5a1fd44471614162e03af641480136472313",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter"
     },
     "oldschool": {
