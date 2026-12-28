@@ -4,17 +4,15 @@ set -euo pipefail
 # Packages to stow. Each one is symlinked into $HOME via GNU Stow.
 folders=(bin fish nvim starship tmux)
 
-DOTFILES="${DOTFILES:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)}"
+# Always the repo that this script is in. $DOTFILES from the environment is
+# not used: config.fish sets it to ~/.doots, so the script in a different
+# clone would link the files of ~/.doots.
+DOTFILES="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 command -v stow >/dev/null || {
     echo "Error: GNU Stow is not installed." >&2
     exit 1
 }
-
-if [[ ! -d "$DOTFILES" ]]; then
-    echo "Error: $DOTFILES does not exist." >&2
-    exit 1
-fi
 
 # Make sure these exist as real directories, so Stow links the files
 # inside them instead of linking the whole directory.

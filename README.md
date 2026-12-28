@@ -12,6 +12,17 @@ cd ~/.doots
 ./install.sh
 ```
 
+### Neovim requirements
+
+- Neovim 0.12 or later
+- `git`, `curl`, `tar`, `make` and a C compiler
+- [`tree-sitter` CLI](https://github.com/tree-sitter/tree-sitter) 0.26.1 or
+  later (not from npm), to build the parsers
+- [ripgrep](https://github.com/BurntSushi/ripgrep), for search in Telescope
+- A [Nerd Font](https://www.nerdfonts.com/) in the terminal (also for tmux)
+- Go and npm, for the tools that Mason installs with them (`gopls`,
+  `goimports`, `json-lsp`)
+
 ### Structure
 
 | Directory | Config |
