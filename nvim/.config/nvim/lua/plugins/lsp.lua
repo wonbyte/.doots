@@ -49,9 +49,13 @@ local tsgo_warned = {}
 -- the root dir of the server that is already running for your project.
 -- Without this, a second server would start for the library folder. nil =
 -- not a library file, or no server is running.
+--
+-- fs_realpath: Neovim puts the real path in the name of a buffer, so a
+-- library folder that is a link (~/.rustup, for example) must become its
+-- real path too.
 local function running_root(server, fname, libs)
   for _, lib in ipairs(libs) do
-    if vim.fs.relpath(lib, fname) then
+    if vim.fs.relpath(vim.uv.fs_realpath(lib) or lib, fname) then
       local clients = vim.lsp.get_clients({ name = server })
       return #clients > 0 and clients[#clients].root_dir or nil
     end
@@ -92,8 +96,10 @@ local function find_tsgo(bufnr)
 
   -- Every node_modules going up from the file, nearest first.
   -- limit = math.huge covers monorepos where deps are hoisted higher up.
+  -- follow: a node_modules that is a link to a directory counts too.
   local nm_dirs = vim.fs.find("node_modules", {
     upward = true,
+    follow = true,
     type = "directory",
     path = start,
     limit = math.huge,
@@ -176,8 +182,15 @@ local servers = {
       if go_libs == nil then
         go_libs = {}
         if vim.fn.executable("go") == 1 then
+          -- GOTOOLCHAIN=local: when the current directory has a go.mod
+          -- that wants a newer Go, `go env` would download that Go first,
+          -- and the editor would wait for it.
           local res = vim
-            .system({ "go", "env", "GOROOT", "GOMODCACHE" }, { text = true })
+            .system({ "go", "env", "GOROOT", "GOMODCACHE" }, {
+              text = true,
+              env = { GOTOOLCHAIN = "local" },
+              timeout = 2000,
+            })
             :wait()
           local dirs = vim.split(vim.trim(res.stdout or ""), "\n")
           if res.code == 0 and #dirs == 2 then
