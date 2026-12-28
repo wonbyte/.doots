@@ -116,6 +116,10 @@ vim.api.nvim_create_autocmd("FileType", {
     then
       vim.bo[args.buf].indentexpr =
         "v:lua.require'nvim-treesitter'.indentexpr()"
+      -- "e" in 'indentkeys' indents the line again when you type "else".
+      -- These languages have no "else", and the Tree-sitter indent is slow
+      -- in a large file, so that letter would only lag.
+      vim.opt_local.indentkeys:remove("e")
     end
     local folds = lang
       and vim.treesitter.query.get(lang, "folds")
