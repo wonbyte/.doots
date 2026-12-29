@@ -1,7 +1,7 @@
 {
   "plugins": {
     "SchemaStore.nvim": {
-      "rev": "c0d0c784f2be152608edd9ce14d0a5142f0f2891",
+      "rev": "a3f6efeeab25a8123f7fb1f09af0caefdfefa8f9",
       "src": "https://github.com/b0o/SchemaStore.nvim"
     },
     "blink.cmp": {
@@ -34,7 +34,7 @@
       "src": "https://github.com/windwp/nvim-autopairs"
     },
     "nvim-treesitter": {
-      "rev": "d86b5a1fd44471614162e03af641480136472313",
+      "rev": "f4f7bbdd7ad17ceb77d648b023a3017656d3cbeb",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter"
     },
     "oldschool": {
