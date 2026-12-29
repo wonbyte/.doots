@@ -88,7 +88,8 @@ done
 # Let Stow check the same thing with a dry run (-n). It refuses links that
 # it did not make, for example an absolute link into this repo. --adopt only
 # tells the dry run that the regular files found above are not a problem.
-if ! out="$(stow -n --adopt -S -t "$HOME" "${present[@]}" 2>&1)"; then
+# -d overrides any $STOW_DIR in the environment or --dir in ~/.stowrc.
+if ! out="$(stow -n --adopt -S -d "$DOTFILES" -t "$HOME" "${present[@]}" 2>&1)"; then
     echo "$out" >&2
     fail "Stow cannot replace the files or links above." \
         "Move them away, then run this script again."
@@ -107,6 +108,6 @@ for target in "${conflicts[@]}"; do
 done
 
 # -R (restow) = unstow then stow, which also prunes stale links.
-stow -R -t "$HOME" "${present[@]}"
+stow -R -d "$DOTFILES" -t "$HOME" "${present[@]}"
 
 echo "Stow operations completed successfully."

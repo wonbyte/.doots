@@ -22,7 +22,7 @@ require("blink.cmp").setup({
       },
     },
   },
-  fuzzy = { implementation = "prefer_rust" },
+  fuzzy = { implementation = "prefer_rust_with_warning" },
   -- Off by default, per buffer.
   --
   -- blink's built-in default for `enabled` is:

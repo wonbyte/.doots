@@ -17,3 +17,9 @@ bin/.local/bin/*
 
 # Except the tmux-sessionizer
 !bin/.local/bin/tmux-sessionizer
+
+# Neovim. Stow folds ~/.config/nvim into this repo (keeping
+# nvim-pack-lock.json tracked), so compiled binary spellfiles from `zg`
+# land here and should stay untracked.
+nvim/.config/nvim/spell/*.spl
+nvim/.config/nvim/spell/*.sug

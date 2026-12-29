@@ -10,7 +10,7 @@ set -gx EDITOR nvim
 set -gx VISUAL nvim
 
 # Disable greeting
-set -g fish_greeting ""
+set -g fish_greeting
 
 # PATH. fish_add_path skips dirs that do not exist, so no guard is needed.
 # -P changes $PATH itself and leaves dirs that are in it already where they

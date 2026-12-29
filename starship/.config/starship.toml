@@ -44,7 +44,17 @@ detect_folders = []
 [nodejs]
 symbol = "⬢ "
 detect_extensions = ["js", "mjs", "cjs", "ts", "mts", "cts"]
-detect_files = ["package.json", ".node-version"]
+detect_files = [
+  "package.json",
+  ".node-version",
+  ".nvmrc",
+  "!bunfig.toml",
+  "!bun.lock",
+  "!bun.lockb",
+  "!deno.json",
+  "!deno.jsonc",
+  "!deno.lock",
+]
 detect_folders = ["node_modules"]
 
 [rust]
@@ -82,7 +92,6 @@ behind = "⇣${count}"
 diverged = "⇕⇡${ahead_count}⇣${behind_count}"
 
 [git_state]
-format = '\([$state( $progress_current/$progress_total)]($style)\) '
 style = "cyan"
 
 [cmd_duration]

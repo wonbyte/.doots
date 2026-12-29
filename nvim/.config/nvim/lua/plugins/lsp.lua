@@ -138,12 +138,22 @@ local function find_tsgo(bufnr)
       bin = "tsgo"
     elseif vim.fn.executable("tsc") == 1 then
       -- Global tsc may also be old 5.x. Read the version from its
-      -- package.json instead of running `tsc --version`, which would
-      -- block the editor while Node starts. A global install links
-      -- tsc to <node_modules>/typescript/bin/tsc.
+      -- package.json first instead of running `tsc --version`, which would
+      -- block the editor while Node starts. A global npm install links
+      -- tsc to <node_modules>/typescript/bin/tsc. If that layout isn't
+      -- present (standalone binary, Volta, Nix, Homebrew), fall back to
+      -- `tsc --version`.
       local real = vim.uv.fs_realpath(vim.fn.exepath("tsc"))
       local v = real
         and ts_major(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(real))))
+      if not v then
+        local res = vim
+          .system({ "tsc", "--version" }, { text = true, timeout = 2000 })
+          :wait()
+        if res.code == 0 then
+          v = major(res.stdout)
+        end
+      end
       if v and v >= 7 then
         bin = "tsc"
       else
@@ -182,7 +192,7 @@ local servers = {
     -- not exist is left out of the request.
     handlers = {
       ["client/registerCapability"] = function(err, params, ctx)
-        for _, reg in ipairs(params.registrations or {}) do
+        for _, reg in ipairs((params and params.registrations) or {}) do
           local watchers = reg.method == "workspace/didChangeWatchedFiles"
             and vim.tbl_get(reg, "registerOptions", "watchers")
           if watchers then
@@ -239,6 +249,8 @@ local servers = {
           shadow = true,
         },
         staticcheck = true,
+        -- gopls v0.22+ stopped advertising semantic tokens by default.
+        semanticTokens = true,
         -- gofumpt is a stricter superset of gofmt. Left false so gopls
         -- diagnostics match conform's goimports output (gofmt style).
         gofumpt = false,
@@ -303,6 +315,9 @@ local servers = {
         completion = {
           callSnippet = "Disable",
           keywordSnippet = "Disable",
+        },
+        format = {
+          enable = false,
         },
       },
     },
@@ -371,13 +386,18 @@ local servers = {
       end
       -- Ask cargo for the workspace of this crate, so that all crates of a
       -- workspace share one server. On an error (a broken Cargo.toml) use
-      -- the crate itself.
+      -- the crate itself. RUSTUP_AUTO_INSTALL=0 prevents rustup from
+      -- downloading an uninstalled toolchain declared in rust-toolchain.toml.
       vim.system({
         "cargo",
         "locate-project",
         "--workspace",
         "--message-format=plain",
-      }, { cwd = crate, text = true }, function(res)
+      }, {
+        cwd = crate,
+        text = true,
+        env = { RUSTUP_AUTO_INSTALL = "0" },
+      }, function(res)
         local manifest = res.code == 0 and vim.trim(res.stdout or "") or ""
         vim.schedule(function()
           if vim.api.nvim_buf_is_valid(bufnr) then
@@ -385,6 +405,14 @@ local servers = {
           end
         end)
       end)
+    end,
+    -- rust-analyzer reads essential startup settings (such as files.watcher
+    -- and cargo.features) from initializationOptions during initialize,
+    -- before workspace/configuration is requested.
+    before_init = function(init_params, config)
+      if config.settings and config.settings["rust-analyzer"] then
+        init_params.initializationOptions = config.settings["rust-analyzer"]
+      end
     end,
     settings = {
       ["rust-analyzer"] = {
@@ -472,23 +500,13 @@ local servers = {
     -- single_file_support = false.
     workspace_required = true,
 
-    -- tsgo's inlay hint settings are nested per-language and each hint type
-    -- takes an object (not a flat boolean) -- a different shape than the old
-    -- ts_ls / tsserver config. These describe WHICH hints the server sends;
-    -- rendering them in the buffer is still gated by vim.lsp.inlay_hint.enable,
-    -- which now starts off (toggle with <leader>h).
+    -- typescript-go reads unified settings from the "js/ts" section (highest
+    -- precedence over legacy "typescript"/"javascript" sections), and each
+    -- hint type takes an object rather than a flat boolean. These describe
+    -- WHICH hints the server sends; rendering them in the buffer is still
+    -- gated by vim.lsp.inlay_hint.enable, which starts off (<leader>h).
     settings = {
-      typescript = {
-        inlayHints = {
-          parameterNames = { enabled = "literals" },
-          parameterTypes = { enabled = true },
-          variableTypes = { enabled = true },
-          propertyDeclarationTypes = { enabled = true },
-          functionLikeReturnTypes = { enabled = true },
-          enumMemberValues = { enabled = true },
-        },
-      },
-      javascript = {
+      ["js/ts"] = {
         inlayHints = {
           parameterNames = { enabled = "literals" },
           parameterTypes = { enabled = true },

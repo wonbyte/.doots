@@ -334,7 +334,7 @@ vim.api.nvim_create_autocmd("LspProgress", {
       100,
       0,
       vim.schedule_wrap(function()
-        require("lualine").refresh()
+        require("lualine").refresh({ place = { "statusline" } })
       end)
     )
   end,

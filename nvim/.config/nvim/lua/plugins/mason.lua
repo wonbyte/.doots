@@ -55,7 +55,7 @@ if #missing > 0 then
         vim.schedule(function()
           vim.notify("mason: unknown package " .. name, vim.log.levels.WARN)
         end)
-      elseif not pkg:is_installed() then
+      elseif not pkg:is_installed() and not pkg:is_installing() then
         vim.schedule(function()
           vim.notify("mason: installing " .. name, vim.log.levels.INFO)
         end)

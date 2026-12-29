@@ -1,18 +1,18 @@
 ;;; Comments -- `//` line comments and `///` doc comments (no `/* */`).
-(doc_comment) @comment.doc
-(line_comment) @comment
+(doc_comment) @comment.documentation @spell
+(line_comment) @comment @spell
 (shebang) @comment
 
 ;;; Strings
-(string) @string
-(raw_string) @string
-(block_string) @string
+(string) @string @spell
+(raw_string) @string @spell
+(block_string) @string @spell
 (bytes_string) @string
 (c_string) @string
-(escape_sequence) @string.escape
-(string_dollar) @string.escape
-(interpolation_name) @string.special
-(char) @string
+(escape_sequence) @string.escape @nospell
+(string_dollar) @string.escape @nospell
+(interpolation_name) @string.special @nospell
+(char) @character
 
 ;;; Numbers and booleans
 (number) @number
@@ -79,7 +79,7 @@
   "with_timeout"
 ] @keyword
 
-(self) @variable.special
+(self) @variable.builtin
 (self_type) @type.builtin
 
 ;;; Raw identifiers (`r#fn`, `r#requires`, `r#test`); placed before role-specific
@@ -125,14 +125,14 @@
   (member_expr property: (identifier) @constructor))
 (implicit_variant) @constructor
 (manifest_item ["Package" "Workspace"] @constructor)
-(variant name: [(identifier) (raw_identifier)] @constant @variant)
+(variant name: [(identifier) (raw_identifier)] @constant)
 
 ;;; Attributes and pins
 (attribute) @attribute
 (pin) @attribute
 
 ;;; Quote holes and splices
-(dollar_hole) @string.special.symbol
+(dollar_hole) @string.special.symbol @nospell
 (quote_open) @keyword
 
 ;;; Operators

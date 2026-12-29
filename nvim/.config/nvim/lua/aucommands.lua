@@ -120,43 +120,61 @@ autocmd("FileType", {
 -- active, Neovim only checks @spell captures, so identifiers and keywords
 -- are never flagged.
 --
--- 'spell' is a window option. A buffer that loads in the background (an LSP
--- rename opens files like that) has no window yet: its FileType event runs
--- in a temporary window. It is marked with b:spell_pending, and the option
--- is set when the buffer enters a real window.
+-- 'spell' is a window option, so switching buffers in a window leaves it
+-- set unless we update it on BufWinEnter. w:code_spell_applied tracks
+-- whether this autocmd turned 'spell' on for a window, so we clear it when
+-- switching to a non-code buffer without clobbering a manual :setlocal spell.
+-- Background loads (such as LSP rename) run FileType in a temporary autocmd
+-- window, and the real window picks up b:code_spell on BufWinEnter.
+local code_spell_fts = {
+  blood = true,
+  go = true,
+  javascript = true,
+  javascriptreact = true,
+  lua = true,
+  odin = true,
+  rust = true,
+  typescript = true,
+  typescriptreact = true,
+}
+
+local function sync_code_spell(win, buf)
+  if vim.fn.win_gettype(win) == "autocmd" then
+    return
+  end
+  if vim.b[buf].code_spell then
+    if not vim.wo[win].spell then
+      vim.wo[win][0].spell = true
+      vim.w[win].code_spell_applied = true
+    end
+  elseif vim.w[win].code_spell_applied then
+    vim.wo[win][0].spell = false
+    vim.w[win].code_spell_applied = nil
+  end
+end
+
 local code_spell = augroup("CodeSpell", { clear = true })
 autocmd("FileType", {
   group = code_spell,
-  pattern = {
-    "blood",
-    "go",
-    "javascript",
-    "javascriptreact",
-    "lua",
-    "odin",
-    "rust",
-    "typescript",
-    "typescriptreact",
-  },
+  pattern = "*",
   desc = "Enable spell checking for code comments and strings",
-  callback = function()
-    vim.opt_local.spelllang = "en_us"
-    if vim.fn.win_gettype() == "autocmd" then
-      vim.b.spell_pending = true
+  callback = function(args)
+    if code_spell_fts[vim.bo[args.buf].filetype] then
+      vim.bo[args.buf].spelllang = "en_us"
+      vim.b[args.buf].code_spell = true
     else
-      vim.opt_local.spell = true
+      vim.b[args.buf].code_spell = nil
+    end
+    for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+      sync_code_spell(win, args.buf)
     end
   end,
 })
 autocmd("BufWinEnter", {
   group = code_spell,
-  desc = "Enable spell checking for a buffer that loaded in the background",
-  callback = function()
-    -- This event also runs in the temporary window.
-    if vim.b.spell_pending and vim.fn.win_gettype() ~= "autocmd" then
-      vim.b.spell_pending = nil
-      vim.opt_local.spell = true
-    end
+  desc = "Sync code spell checking when a buffer enters a window",
+  callback = function(args)
+    sync_code_spell(vim.api.nvim_get_current_win(), args.buf)
   end,
 })
 
