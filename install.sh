@@ -15,10 +15,6 @@ command -v stow >/dev/null || {
     exit 1
 }
 
-# Make sure these exist as real directories, so Stow links the files
-# inside them instead of linking the whole directory.
-mkdir -p "${HOME}/.local/bin" "${HOME}/.config" "${HOME}/.config/fish"
-
 cd "$DOTFILES"
 
 # Stow stops when a regular file is already at the place of a link. fish
@@ -37,6 +33,27 @@ fail() {
     exit 1
 }
 
+# Verify directories that must exist as real directories are not foreign
+# symlinks or non-directories before we modify anything. A symlink pointing
+# into this repo (from a previous manual `stow fish` or `stow bin`) is
+# allowed here and unfolded by `stow -D` + `mkdir -p` below.
+real_dirs=(
+    "${home}/.local"
+    "${home}/.local/bin"
+    "${home}/.config"
+    "${home}/.config/fish"
+)
+for d in "${real_dirs[@]}"; do
+    if [[ -L "$d" ]]; then
+        [[ "$(readlink -m -- "$d")" == "$(pwd -P)"/* ]] && continue
+        fail "$d is a link to a different place." \
+            "Remove the link, then run this script again."
+    elif [[ -e "$d" && ! -d "$d" ]]; then
+        fail "$d is not a directory." \
+            "Move it away, then run this script again."
+    fi
+done
+
 find_conflicts() {
     local folder="$1" src rel target dir rest
     while IFS= read -r -d '' src; do
@@ -53,8 +70,11 @@ find_conflicts() {
         while [[ "$rest" == */* ]]; do
             dir+="/${rest%%/*}"
             rest="${rest#*/}"
-            [[ -L "$dir" ]] && fail "$dir is a link to a different place." \
-                "Remove the link, then run this script again."
+            if [[ -L "$dir" ]]; then
+                [[ "$(readlink -m -- "$dir")" == "$(pwd -P)"/* ]] && continue
+                fail "$dir is a link to a different place." \
+                    "Remove the link, then run this script again."
+            fi
             [[ -e "$dir" && ! -d "$dir" ]] && fail "$dir is not a directory." \
                 "Move it away, then run this script again."
         done
@@ -107,7 +127,14 @@ for target in "${conflicts[@]}"; do
     echo "Moved existing file $target to $backup"
 done
 
-# -R (restow) = unstow then stow, which also prunes stale links.
-stow -R -d "$DOTFILES" -t "$HOME" "${present[@]}"
+# Unstow first (pruning stale links and unfolding any previously folded
+# ~/.config/fish or ~/.local/bin symlinks), then ensure those directories
+# exist as real directories before stowing so Stow links individual files
+# inside them instead of folding the whole directory.
+for folder in "${present[@]}"; do
+    stow -D -d "$DOTFILES" -t "$HOME" "$folder"
+done
+mkdir -p "${HOME}/.local/bin" "${HOME}/.config" "${HOME}/.config/fish"
+stow -S -d "$DOTFILES" -t "$HOME" "${present[@]}"
 
 echo "Stow operations completed successfully."

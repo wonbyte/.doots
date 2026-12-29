@@ -94,6 +94,7 @@ end
 -- The opposite, for a buffer that has no Tree-sitter folds (any more): it is
 -- above the line limit, or it has a different filetype now.
 local function clear_folds(win)
+  vim.w[win].ts_folds_pending = nil
   if
     vim.wo[win].foldmethod == "expr" and vim.wo[win].foldexpr == ts_foldexpr
   then
@@ -154,20 +155,21 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
   end,
 })
 
--- Diff mode goes off (:diffoff). A window that was in diff mode when its
--- buffer loaded has no folds yet. Neovim has no event for "diff mode is
--- off", so look at the windows of the tab page when the diff changes
--- (DiffUpdated, which :diffoff! sends) and when the cursor enters a
--- window. Scheduled: :diffoff puts the old fold options back after it
--- resets 'diff'.
-vim.api.nvim_create_autocmd({ "DiffUpdated", "WinEnter" }, {
+-- Diff mode goes off (:diffoff, :diffoff!, or :setlocal nodiff). A window
+-- that was in diff mode when its buffer loaded has no folds yet. OptionSet
+-- for 'diff' fires on all of them; scheduled because :diffoff restores its
+-- saved fold options right after resetting 'diff'.
+vim.api.nvim_create_autocmd("OptionSet", {
   group = vim.api.nvim_create_augroup("TreesitterFoldsDiff", { clear = true }),
+  pattern = "diff",
   callback = function()
     vim.schedule(function()
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.w[win].ts_folds_pending and vim.b[buf].ts_folds then
-          set_folds(win, true)
+        if vim.api.nvim_win_is_valid(win) then
+          local buf = vim.api.nvim_win_get_buf(win)
+          if vim.w[win].ts_folds_pending and vim.b[buf].ts_folds then
+            set_folds(win, true)
+          end
         end
       end
     end)

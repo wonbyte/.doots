@@ -4,14 +4,15 @@
 (shebang) @comment
 
 ;;; Strings
-(string) @string @spell
+(string) @string
+(string_content) @spell
 (raw_string) @string @spell
 (block_string) @string @spell
 (bytes_string) @string
 (c_string) @string
-(escape_sequence) @string.escape @nospell
-(string_dollar) @string.escape @nospell
-(interpolation_name) @string.special @nospell
+(escape_sequence) @string.escape
+(string_dollar) @string.escape
+(interpolation_name) @string.special
 (char) @character
 
 ;;; Numbers and booleans
@@ -48,6 +49,7 @@
   "mut"
   "move"
   "view"
+  "as"
   "is"
   "in"
   "from"
@@ -132,7 +134,7 @@
 (pin) @attribute
 
 ;;; Quote holes and splices
-(dollar_hole) @string.special.symbol @nospell
+(dollar_hole) @string.special.symbol
 (quote_open) @keyword
 
 ;;; Operators

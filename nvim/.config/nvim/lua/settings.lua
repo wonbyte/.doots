@@ -56,8 +56,8 @@ vim.o.splitbelow = true
 
 -- Tab and indentation settings. 4 spaces by default; web/config filetypes
 -- are overridden to 2 in aucommands.lua. 'autoindent' is on by default and
--- 'smartindent' is off by default (each language has its own indent script), so neither
--- is set here.
+-- 'smartindent' is off by default (each language has its own indent script),
+-- so neither is set here.
 vim.o.tabstop = 4 -- Tab width
 vim.o.softtabstop = 4 -- Number of spaces for a <Tab>
 vim.o.shiftwidth = 4 -- Indent width

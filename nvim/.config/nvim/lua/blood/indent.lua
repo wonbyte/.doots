@@ -8,7 +8,7 @@ local M = {}
 ---a "value", which is laid out like a statement of its own, or the "rest".
 M.joins = {}
 local VALUE = "= => += -= *= /= %= &= |= ^= <<= >>="
-local REST = "is -> ?? || && | & ^ == != < <= > >= << >> + - * / %"
+local REST = "as is -> ?? || && | & ^ == != < <= > >= << >> .. ..= + - * / %"
 for word in VALUE:gmatch("%S+") do
   M.joins[word] = "value"
 end
@@ -24,6 +24,7 @@ M.clauses = {
   requires = true,
   ensures = true,
   where = true,
+  from = true,
 }
 
 ---A bracket or string that is open at the start of a line.

@@ -50,12 +50,13 @@ local tsgo_warned = {}
 -- Without this, a second server would start for the library folder. nil =
 -- not a library file, or no server is running.
 --
--- fs_realpath: Neovim puts the real path in the name of a buffer, so a
--- library folder that is a link (~/.rustup, for example) must become its
--- real path too.
+-- fs_realpath: resolve symlinks on both the library folder and the buffer
+-- path (direct :e through a symlinked path such as ~/.rustup keeps the link
+-- in nvim_buf_get_name).
 local function running_root(server, fname, libs)
+  local real_fname = vim.uv.fs_realpath(fname) or fname
   for _, lib in ipairs(libs) do
-    if vim.fs.relpath(vim.uv.fs_realpath(lib) or lib, fname) then
+    if vim.fs.relpath(vim.uv.fs_realpath(lib) or lib, real_fname) then
       local clients = vim.lsp.get_clients({ name = server })
       return #clients > 0 and clients[#clients].root_dir or nil
     end
@@ -454,8 +455,8 @@ local servers = {
     -- single-file mode. root_dir as a function resolves an ABSOLUTE root from
     -- the buffer (vim.fs.root walks upward, returns an absolute dir or nil)
     -- and only activates when one is found. Passing bufnr, not a name string,
-    -- avoids any relative-path issue. This replaces root_markers, which is
-    -- ignored once root_dir is defined.
+    -- avoids any relative-path issue. This replaces root_markers (omitted here
+    -- so Neovim never falls back to root_markers if root_dir yields nothing).
     root_dir = function(bufnr, on_dir)
       local root = vim.fs.root(bufnr, {
         "tsconfig.json",

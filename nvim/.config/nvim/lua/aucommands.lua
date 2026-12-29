@@ -120,12 +120,11 @@ autocmd("FileType", {
 -- active, Neovim only checks @spell captures, so identifiers and keywords
 -- are never flagged.
 --
--- 'spell' is a window option, so switching buffers in a window leaves it
--- set unless we update it on BufWinEnter. w:code_spell_applied tracks
--- whether this autocmd turned 'spell' on for a window, so we clear it when
--- switching to a non-code buffer without clobbering a manual :setlocal spell.
--- Background loads (such as LSP rename) run FileType in a temporary autocmd
--- window, and the real window picks up b:code_spell on BufWinEnter.
+-- 'spell' is a window-local option, and :split copies it without copying w:
+-- variables. Track explicit local :setlocal spell / nospell overrides per
+-- (win, buf) via OptionSet so CodeSpell never clobbers a user's manual
+-- setting and always cleans up inherited 'spell' across buffer switches,
+-- splits, and filetype changes.
 local code_spell_fts = {
   blood = true,
   go = true,
@@ -138,18 +137,26 @@ local code_spell_fts = {
   typescriptreact = true,
 }
 
+local syncing_spell = false
+local spell_manual = {}
+
 local function sync_code_spell(win, buf)
-  if vim.fn.win_gettype(win) == "autocmd" then
+  if vim.fn.win_gettype(win) == "autocmd" or vim.go.spell then
     return
   end
-  if vim.b[buf].code_spell then
-    if not vim.wo[win].spell then
-      vim.wo[win][0].spell = true
-      vim.w[win].code_spell_applied = true
+  if spell_manual[win] and spell_manual[win][buf] then
+    return
+  end
+  local want = vim.b[buf].code_spell == true
+  if vim.wo[win].spell ~= want then
+    syncing_spell = true
+    local ok, err = pcall(function()
+      vim.wo[win][0].spell = want
+    end)
+    syncing_spell = false
+    if not ok then
+      error(err)
     end
-  elseif vim.w[win].code_spell_applied then
-    vim.wo[win][0].spell = false
-    vim.w[win].code_spell_applied = nil
   end
 end
 
@@ -175,6 +182,36 @@ autocmd("BufWinEnter", {
   desc = "Sync code spell checking when a buffer enters a window",
   callback = function(args)
     sync_code_spell(vim.api.nvim_get_current_win(), args.buf)
+  end,
+})
+autocmd("OptionSet", {
+  group = code_spell,
+  pattern = "spell",
+  desc = "Remember manual :setlocal spell overrides per window and buffer",
+  callback = function()
+    if syncing_spell or vim.v.option_type ~= "local" then
+      return
+    end
+    local win = vim.api.nvim_get_current_win()
+    local buf = vim.api.nvim_get_current_buf()
+    spell_manual[win] = spell_manual[win] or {}
+    spell_manual[win][buf] = true
+  end,
+})
+autocmd("WinClosed", {
+  group = code_spell,
+  desc = "Clean up manual spell tracking for closed windows",
+  callback = function(args)
+    spell_manual[tonumber(args.match)] = nil
+  end,
+})
+autocmd("BufWipeout", {
+  group = code_spell,
+  desc = "Clean up manual spell tracking for wiped buffers",
+  callback = function(args)
+    for _, bufs in pairs(spell_manual) do
+      bufs[args.buf] = nil
+    end
   end,
 })
 

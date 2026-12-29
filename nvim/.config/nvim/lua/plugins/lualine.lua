@@ -320,7 +320,9 @@ vim.api.nvim_create_autocmd("LspProgress", {
           text = text ~= "" and (text .. ": " .. value.message) or value.message
         end
         if type(value.percentage) == "number" then
-          text = string.format("%d%%: %s", value.percentage, text)
+          text = text ~= ""
+              and string.format("%d%%: %s", value.percentage, text)
+            or string.format("%d%%", value.percentage)
         end
         progress[key] = { client_id = ev.data.client_id, text = text }
         progress_last = key

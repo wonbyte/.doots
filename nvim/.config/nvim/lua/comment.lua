@@ -25,19 +25,39 @@ local function is_comment_node(node)
     or (t ~= "keyword_comment" and t:sub(-8) == "_comment")
 end
 
+local function is_closed_block_comment(node, row, col)
+  local er, ec = node:end_()
+  if er ~= row or ec ~= col then
+    return false
+  end
+  local text = vim.treesitter.get_node_text(node, 0)
+  return text:sub(-2) == "*/"
+    or text:sub(-3) == "-->"
+    or text:match("%]=*%]$") ~= nil
+end
+
 function M.in_comment()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-  row, col = row - 1, math.max(col - 1, 0)
+  row = row - 1
+  local check_col = col > 0 and col - 1 or 0
   -- Look in the language of the file, and in a language that is inside it
   -- (for example JavaScript in HTML).
   for _, ignore_injections in ipairs({ true, false }) do
     local ok, node = pcall(vim.treesitter.get_node, {
-      pos = { row, col },
+      pos = { row, check_col },
       ignore_injections = ignore_injections,
     })
     while ok and node do
       if is_comment_node(node) then
-        return true
+        if col == 0 then
+          -- At column 0, only count as inside a comment if it started on an
+          -- earlier line (a multi-line block comment), not before `//`.
+          return (node:start()) < row
+        end
+        if not is_closed_block_comment(node, row, col) then
+          return true
+        end
+        break
       end
       node = node:parent()
     end

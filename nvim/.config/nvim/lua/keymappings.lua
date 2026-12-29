@@ -94,8 +94,9 @@ keymap("n", "<leader>q", function()
   -- getwininfo() lists every window; quickfix windows report quickfix == 1.
   -- Location list windows also set quickfix == 1, so loclist == 0 filters
   -- them out and we only ever close a real quickfix window.
+  local tab = vim.fn.tabpagenr()
   for _, win in ipairs(vim.fn.getwininfo()) do
-    if win.quickfix == 1 and win.loclist == 0 then
+    if win.tabnr == tab and win.quickfix == 1 and win.loclist == 0 then
       vim.cmd.cclose()
       return
     end
