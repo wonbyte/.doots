@@ -144,10 +144,13 @@ local function sync_code_spell(win, buf)
   if vim.fn.win_gettype(win) == "autocmd" or vim.go.spell then
     return
   end
-  if spell_manual[win] and spell_manual[win][buf] then
-    return
+  local manual = spell_manual[win] and spell_manual[win][buf]
+  local want
+  if manual ~= nil then
+    want = manual
+  else
+    want = vim.b[buf].code_spell == true
   end
-  local want = vim.b[buf].code_spell == true
   if vim.wo[win].spell ~= want then
     syncing_spell = true
     local ok, err = pcall(function()
@@ -189,13 +192,17 @@ autocmd("OptionSet", {
   pattern = "spell",
   desc = "Remember manual :setlocal spell overrides per window and buffer",
   callback = function()
-    if syncing_spell or vim.v.option_type ~= "local" then
+    local win = vim.api.nvim_get_current_win()
+    if
+      syncing_spell
+      or vim.v.option_type ~= "local"
+      or vim.fn.win_gettype(win) == "autocmd"
+    then
       return
     end
-    local win = vim.api.nvim_get_current_win()
     local buf = vim.api.nvim_get_current_buf()
     spell_manual[win] = spell_manual[win] or {}
-    spell_manual[win][buf] = true
+    spell_manual[win][buf] = vim.wo[win].spell
   end,
 })
 autocmd("WinClosed", {

@@ -202,7 +202,10 @@ local servers = {
               local base = type(glob) == "table" and glob.baseUri
               -- baseUri is a URI, or a workspace folder ({ uri, name }).
               base = type(base) == "table" and base.uri or base
-              return not base or vim.fn.isdirectory(vim.uri_to_fname(base)) == 1
+              -- vim.uri.to_fname replaced vim.uri_to_fname in Neovim 0.13.
+              local uri_to_fname = vim.uri and vim.uri.to_fname
+                or vim.uri_to_fname
+              return not base or vim.fn.isdirectory(uri_to_fname(base)) == 1
             end, watchers)
           end
         end

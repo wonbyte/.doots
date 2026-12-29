@@ -31,9 +31,18 @@ local function is_closed_block_comment(node, row, col)
     return false
   end
   local text = vim.treesitter.get_node_text(node, 0)
-  return text:sub(-2) == "*/"
-    or text:sub(-3) == "-->"
-    or text:match("%]=*%]$") ~= nil
+  if text:sub(1, 2) == "/*" then
+    return #text >= 4 and text:sub(-2) == "*/"
+  end
+  if text:sub(1, 4) == "<!--" then
+    return #text >= 7 and text:sub(-3) == "-->"
+  end
+  local eq = text:match("^%-%-%[(=*)%[")
+  if eq then
+    local close = "]" .. eq .. "]"
+    return #text >= 2 * #eq + 6 and text:sub(-#close) == close
+  end
+  return false
 end
 
 function M.in_comment()
